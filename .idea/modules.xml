@@ -3,6 +3,7 @@
   <component name="ProjectModuleManager">
     <modules>
       <module fileurl="file://$PROJECT_DIR$/.idea/modules/ntunnel.main.iml" filepath="$PROJECT_DIR$/.idea/modules/ntunnel.main.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/ntunnel.test.iml" filepath="$PROJECT_DIR$/.idea/modules/ntunnel.test.iml" />
     </modules>
   </component>
 </project>
