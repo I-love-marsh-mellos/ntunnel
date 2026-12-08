@@ -4,8 +4,9 @@ public class Tunnel {
     static final byte NEW_CONN = 1;
     static final byte TCP_DATA = 2;
     static final byte TCP_CLOSE = 3;
-    public static void main(String[] args) {
 
+    public static void main(String[] a) {
+        ArgParser args = new ArgParser(a);
     }
 
     public static void sleep(int i) {

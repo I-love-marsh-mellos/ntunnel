@@ -12,24 +12,22 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static com.ilmm.tunnel.Tunnel.*;
 
 public class Server {
-    InetSocketAddress forward;
-    InetSocketAddress comm;
+    private final InetSocketAddress forward;
+    private final InetSocketAddress comm;
 
     public Server(InetSocketAddress forward, InetSocketAddress comm) {
         this.forward = forward;
         this.comm = comm;
     }
-
-    Map<Integer, Socket> connections = new ConcurrentHashMap<>();
-    volatile DataOutputStream tunnelOut;
-    AtomicInteger connCounter = new AtomicInteger(1);
-    Map<Integer, Queue<byte[]>> pendingWrites = new ConcurrentHashMap<>();
+    
+    private final Map<Integer, Socket> connections = new ConcurrentHashMap<>();
+    private volatile DataOutputStream tunnelOut;
+    private final AtomicInteger connCounter = new AtomicInteger(1);
+    private final Map<Integer, Queue<byte[]>> pendingWrites = new ConcurrentHashMap<>();
 
     public void startComm() {
         while (true) {
-            ServerSocket server = null;
-            try {
-                server = new ServerSocket(comm.getPort(), 0, comm.getAddress());
+            try (ServerSocket server = new ServerSocket(comm.getPort(), 0, comm.getAddress())) {
                 log("Comm server listening on " + comm.getHostString() + ":" + comm.getPort());
                 Socket sock = server.accept();
                 log("Client connected: " + sock.getRemoteSocketAddress());
@@ -49,25 +47,16 @@ public class Server {
                     if (type == TCP_DATA) {
                         byte[] data = in.readNBytes(len);
 
-                        pendingWrites
-                                .computeIfAbsent(id, k -> new ConcurrentLinkedQueue<>())
-                                .add(data);
+                        pendingWrites.computeIfAbsent(id, k -> new ConcurrentLinkedQueue<>()).add(data);
 
                         Socket s = connections.get(id);
-                        if (s != null) {
-                            flushPending(id, s);
-                        }
+                        if (s != null) flushPending(id, s);
                     } else if (type == TCP_CLOSE) {
                         Socket s = connections.remove(id);
-                        if (s != null)
-                            s.close();
+                        if (s != null) s.close();
                     }
                 }
             } catch (Exception e) {
-                if (server != null) try {
-                    server.close();
-                } catch (IOException ignored) {
-                }
                 log("Comm error: " + e.getMessage());
                 sleep(2000);
             }
@@ -92,22 +81,23 @@ public class Server {
     }
 
     public void startForward() throws Exception {
-        ServerSocket server = new ServerSocket(forward.getPort(), 0, forward.getAddress());
-        log("Forward port listening on " + forward.getHostString() + ":" + forward.getPort());
+        try (ServerSocket server = new ServerSocket(forward.getPort(), 0, forward.getAddress())) {
+            log("Forward port listening on " + forward.getHostString() + ":" + forward.getPort());
 
-        while (true) {
-            Socket client = server.accept();
-            int id = connCounter.getAndIncrement();
-            connections.put(id, client);
+            while (true) {
+                Socket client = server.accept();
+                int id = connCounter.getAndIncrement();
+                connections.put(id, client);
 
-            // flush anything that arrived early
-            flushPending(id, client);
+                // flush anything that arrived early
+                flushPending(id, client);
 
-            log("New connection #" + id);
+                log("New connection #" + id);
 
-            sendPacketTunnelClient(NEW_CONN, id, new byte[0]);
+                sendToTunnelClient(NEW_CONN, id, new byte[0]);
 
-            new Thread(() -> handleClient(id, client)).start();
+                new Thread(() -> handleClient(id, client)).start();
+            }
         }
     }
 
@@ -117,29 +107,33 @@ public class Server {
             int len;
 
             while ((len = in.read(buf)) != -1) {
-                sendPacketTunnelClient(TCP_DATA, id, Arrays.copyOf(buf, len));
+                sendToTunnelClient(TCP_DATA, id, buf, 0, len);
             }
         } catch (Exception e) {
             log("LOCAL READ ERROR id=" + id + " " + e);
             e.printStackTrace();
         } finally {
             connections.remove(id);
-            sendPacketTunnelClient(TCP_CLOSE, id, new byte[0]);
+            sendToTunnelClient(TCP_CLOSE, id, new byte[0]);
             log("Connection closed #" + id);
         }
     }
 
-    private synchronized void sendPacketTunnelClient(byte type, int id, byte[] data) {
+    private synchronized void sendToTunnelClient(byte type, int id, byte[] data, int offset, int length) {
         try {
             if (tunnelOut == null) return;
-            log("Sending (server -> client) " + mapType(type) + " id=" + id + " len=" + data.length);
+            log("Sending (server -> client) " + mapType(type) + " id=" + id + " len=" + length);
             tunnelOut.writeByte(type);
             tunnelOut.writeInt(id);
-            tunnelOut.writeInt(data.length);
-            tunnelOut.write(data);
+            tunnelOut.writeInt(length);
+            tunnelOut.write(data, offset, length);
             tunnelOut.flush();
         } catch (Exception e) {
             log("Send failed: " + e.getMessage());
         }
+    }
+
+    private synchronized void sendToTunnelClient(byte type, int id, byte[] data) {
+        sendToTunnelClient(type, id, data, 0, data.length);
     }
 }
