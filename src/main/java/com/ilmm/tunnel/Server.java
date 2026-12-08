@@ -30,7 +30,7 @@ public class Server {
             try (ServerSocket server = new ServerSocket(comm.getPort(), 0, comm.getAddress())) {
                 log("Comm server listening on " + comm.getHostString() + ":" + comm.getPort());
                 Socket sock = server.accept();
-                log("Client connected: " + sock.getRemoteSocketAddress());
+                log("Tunnel connected: " + sock.getRemoteSocketAddress());
 
                 sock.setTcpNoDelay(true);
 
@@ -57,7 +57,7 @@ public class Server {
                     }
                 }
             } catch (Exception e) {
-                log("Comm error: " + e.getMessage());
+                log("Tunnel Disconnected: " + e.getMessage());
                 sleep(2000);
             }
         }
@@ -114,26 +114,24 @@ public class Server {
             e.printStackTrace();
         } finally {
             connections.remove(id);
-            sendToTunnelClient(TCP_CLOSE, id, new byte[0]);
             log("Connection closed #" + id);
+            try {
+                sendToTunnelClient(TCP_CLOSE, id, new byte[0]);
+            } catch (IOException ignored) {}
         }
     }
 
-    private synchronized void sendToTunnelClient(byte type, int id, byte[] data, int offset, int length) {
-        try {
-            if (tunnelOut == null) return;
-            log("Sending (server -> client) " + mapType(type) + " id=" + id + " len=" + length);
-            tunnelOut.writeByte(type);
-            tunnelOut.writeInt(id);
-            tunnelOut.writeInt(length);
-            tunnelOut.write(data, offset, length);
-            tunnelOut.flush();
-        } catch (Exception e) {
-            log("Send failed: " + e.getMessage());
-        }
+    private synchronized void sendToTunnelClient(byte type, int id, byte[] data, int offset, int length) throws IOException {
+        if (tunnelOut == null) return;
+        log("Sending (server -> client) " + mapType(type) + " id=" + id + " len=" + length);
+        tunnelOut.writeByte(type);
+        tunnelOut.writeInt(id);
+        tunnelOut.writeInt(length);
+        tunnelOut.write(data, offset, length);
+        tunnelOut.flush();
     }
 
-    private synchronized void sendToTunnelClient(byte type, int id, byte[] data) {
+    private synchronized void sendToTunnelClient(byte type, int id, byte[] data) throws IOException {
         sendToTunnelClient(type, id, data, 0, data.length);
     }
 }

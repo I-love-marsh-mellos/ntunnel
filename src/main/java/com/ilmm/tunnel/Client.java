@@ -29,7 +29,7 @@ public class Client {
             try {
                 sock = new Socket(server.getAddress(), server.getPort());
                 out = new DataOutputStream(sock.getOutputStream());
-                log("Connected to server");
+                log("Tunnel Connected");
 
                 sock.setTcpNoDelay(true);
 
@@ -41,9 +41,7 @@ public class Client {
                     int len = in.readInt();
 
                     if (type == NEW_CONN) {
-                        new Thread(() -> {
-                            connectLocal(id);
-                        }).start();
+                        new Thread(() -> connectLocal(id)).start();
                     } else if (type == TCP_DATA) {
                         byte[] data = in.readNBytes(len);
 
@@ -66,12 +64,11 @@ public class Client {
                     }
                 }
             } catch (Exception e) {
-                log("Disconnected: " + e.getMessage());
-                for (Socket socket : connections.values()) {
-                    // TODO: Remove connections from map
+                log("Tunnel Disconnected: " + e.getMessage());
+                for (Integer i : connections.keySet()) {
                     try {
-                        socket.close();
-                    } catch (IOException ex) {}
+                        connections.remove(i).close();
+                    } catch (IOException ignored) {}
                 }
             }
         }
@@ -95,7 +92,9 @@ public class Client {
             handleLocal(id, lc);
         } catch (IOException e) {
             log("#" + id + " Connection to " + local + " failed: " + e.getMessage());
-            sendToTunnelServer(TCP_CLOSE, id, new byte[0]);
+            try {
+                sendToTunnelServer(TCP_CLOSE, id, new byte[0]);
+            } catch (IOException ignored) {}
         }
     }
 
@@ -111,32 +110,25 @@ public class Client {
         } finally {
             connections.remove(id);
             pendingData.remove(id);
-            sendToTunnelServer(TCP_CLOSE, id, new byte[0]);
+            try {
+                sendToTunnelServer(TCP_CLOSE, id, new byte[0]);
+            } catch (IOException ignored) {}
             log("#" + id + " closed");
         }
     }
 
-    private synchronized void sendToTunnelServer(byte type, int id, byte[] data) {
+    private synchronized void sendToTunnelServer(byte type, int id, byte[] data) throws IOException {
         sendToTunnelServer(type, id, data, data != null ? data.length : 0);
     }
 
-    private synchronized void sendToTunnelServer(byte type, int id, byte[] data, int len) {
-        try {
-            if (out == null) return;
-            out.writeByte(type);
-            out.writeInt(id);
-            out.writeInt(len);
-            if (len > 0) {
-                out.write(data, 0, len); // Write only the valid slice of the buffer
-            }
-            out.flush();
-        } catch (Exception e) {
-            for (Map.Entry<Integer, Socket> entry : connections.entrySet()) {
-                try {
-                    entry.getValue().close();
-                } catch (IOException ignored) {
-                }
-            }
+    private synchronized void sendToTunnelServer(byte type, int id, byte[] data, int len) throws IOException {
+        if (out == null) return;
+        out.writeByte(type);
+        out.writeInt(id);
+        out.writeInt(len);
+        if (len > 0) {
+            out.write(data, 0, len);
         }
+        out.flush();
     }
 }
