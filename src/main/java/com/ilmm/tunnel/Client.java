@@ -1,19 +1,30 @@
 package com.ilmm.tunnel;
 
 import java.io.*;
+import java.net.DatagramSocket;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.nio.ByteBuffer;
 import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.ilmm.tunnel.Tunnel.*;
 
 public class Client {
+    private static final int PING_INTERVAL_MS = 10000;
     private final InetSocketAddress server;
     private final InetSocketAddress local;
-    private Socket sock;
+    private Socket comm;
+
+    DatagramSocket udpSocket;
+    final Map<Integer, UdpSession> udpSessions = new ConcurrentHashMap<>();
+    final Map<String, Integer> reverseUdp = new ConcurrentHashMap<>();
+    final AtomicInteger udpCounter = new AtomicInteger(200_000);
+    private long lastRttMs;
+    private long pingSentTs;
 
     public Client(InetSocketAddress server, InetSocketAddress local) {
         this.server = server;
@@ -25,42 +36,58 @@ public class Client {
     private final Map<Integer, Queue<byte[]>> pendingData = new ConcurrentHashMap<>();
 
     public void start() {
+        new Thread(() -> {
+            while (true) pingLoop();
+        }).start();
+
         while (true) {
             try {
-                sock = new Socket(server.getAddress(), server.getPort());
-                out = new DataOutputStream(sock.getOutputStream());
+                comm = new Socket(server.getAddress(), server.getPort());
+                out = new DataOutputStream(comm.getOutputStream());
                 log("Tunnel Connected");
 
-                sock.setTcpNoDelay(true);
+                comm.setTcpNoDelay(true);
 
-                DataInputStream in = new DataInputStream(sock.getInputStream());
+                DataInputStream in = new DataInputStream(comm.getInputStream());
 
                 while (true) {
                     byte type = in.readByte();
                     int id = in.readInt();
                     int len = in.readInt();
 
-                    if (type == NEW_CONN) {
-                        new Thread(() -> connectLocal(id)).start();
-                    } else if (type == TCP_DATA) {
-                        byte[] data = in.readNBytes(len);
+                    log("Receiving " + mapType(type) + " id=" + id + " len=" + len);
 
-                        Socket lc = connections.get(id);
-                        if (lc != null) {
-                            log("Sent to local server id=" + id + " len=" + len);
-                            OutputStream os = lc.getOutputStream();
-                            os.write(data);
-                            os.flush();
-                        } else {
-                            // Buffer it instead of blocking
-                            pendingData.computeIfAbsent(id, k -> new ConcurrentLinkedQueue<>()).add(data);
+                    switch (type) {
+                        case NEW_CONN -> new Thread(() -> connectLocal(id)).start();
+                        case TCP_DATA -> {
+                            byte[] data = in.readNBytes(len);
 
-                            log("Buffered id=" + id + " len=" + len);
+                            Socket lc = connections.get(id);
+                            if (lc != null) {
+                                log("Sent to local server id=" + id + " len=" + len);
+                                OutputStream os = lc.getOutputStream();
+                                os.write(data);
+                                os.flush();
+                            } else {
+                                // Buffer it instead of blocking
+                                pendingData.computeIfAbsent(id, k -> new ConcurrentLinkedQueue<>()).add(data);
+
+                                log("Buffered id=" + id + " len=" + len);
+                            }
                         }
-                    } else if (type == TCP_CLOSE) {
-                        pendingData.remove(id);
-                        Socket lc = connections.remove(id);
-                        if (lc != null) lc.close();
+                        case TCP_CLOSE -> {
+                            pendingData.remove(id);
+                            Socket lc = connections.remove(id);
+                            if (lc != null) lc.close();
+                        }
+                        case PONG -> {
+                            if (pingSentTs > 0) {
+                                in.skipNBytes(len);
+                                lastRttMs = System.currentTimeMillis() - pingSentTs;
+                                System.out.println("Ping: " + lastRttMs + "ms");
+                                continue;
+                            }
+                        }
                     }
                 }
             } catch (Exception e) {
@@ -70,6 +97,8 @@ public class Client {
                         connections.remove(i).close();
                     } catch (IOException ignored) {}
                 }
+            } finally {
+                Tunnel.sleep(5000);
             }
         }
     }
@@ -114,6 +143,25 @@ public class Client {
                 sendToTunnelServer(TCP_CLOSE, id, new byte[0]);
             } catch (IOException ignored) {}
             log("#" + id + " closed");
+        }
+    }
+
+    private void pingLoop() {
+        while (true) {
+            if (lastRttMs > 10000) {
+                log("Ping too high, reconnecting");
+
+                try {
+                    comm.close();
+                } catch (IOException ignored) {}
+            }
+
+            sleep(PING_INTERVAL_MS);
+
+            pingSentTs = System.currentTimeMillis();
+            try {
+                sendToTunnelServer(PING, -1, ByteBuffer.allocate(8).putLong(pingSentTs).array());
+            } catch (IOException ignored) {}
         }
     }
 

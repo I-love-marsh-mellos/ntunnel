@@ -4,6 +4,8 @@ public class Tunnel {
     static final byte NEW_CONN = 1;
     static final byte TCP_DATA = 2;
     static final byte TCP_CLOSE = 3;
+    static final byte PING = 4;
+    static final byte PONG = 5;
 
     public static void main(String[] a) {
         ArgParser args = new ArgParser(a);
@@ -24,6 +26,8 @@ public class Tunnel {
             case NEW_CONN -> "NEW_CONN";
             case TCP_DATA -> "TCP_DATA";
             case TCP_CLOSE -> "TCP_CLOSE";
+            case PING -> "PING";
+            case PONG -> "PONG";
             default -> "UNKNOWN";
         };
     }

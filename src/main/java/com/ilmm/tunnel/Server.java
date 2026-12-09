@@ -44,16 +44,20 @@ public class Server {
 
                     log("Receiving " + mapType(type) + " id=" + id + " len=" + len);
 
-                    if (type == TCP_DATA) {
-                        byte[] data = in.readNBytes(len);
+                    switch (type) {
+                        case PING -> sendToTunnelClient(PONG, id, in.readNBytes(len)); // echo timestamp back
+                        case TCP_DATA -> {
+                            byte[] data = in.readNBytes(len);
 
-                        pendingWrites.computeIfAbsent(id, k -> new ConcurrentLinkedQueue<>()).add(data);
+                            pendingWrites.computeIfAbsent(id, k -> new ConcurrentLinkedQueue<>()).add(data);
 
-                        Socket s = connections.get(id);
-                        if (s != null) flushPending(id, s);
-                    } else if (type == TCP_CLOSE) {
-                        Socket s = connections.remove(id);
-                        if (s != null) s.close();
+                            Socket s = connections.get(id);
+                            if (s != null) flushPending(id, s);
+                        }
+                        case TCP_CLOSE -> {
+                            Socket s = connections.remove(id);
+                            if (s != null) s.close();
+                        }
                     }
                 }
             } catch (Exception e) {
