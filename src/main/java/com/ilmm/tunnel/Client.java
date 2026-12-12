@@ -1,9 +1,7 @@
 package com.ilmm.tunnel;
 
 import java.io.*;
-import java.net.DatagramSocket;
-import java.net.InetSocketAddress;
-import java.net.Socket;
+import java.net.*;
 import java.nio.ByteBuffer;
 import java.util.Map;
 import java.util.Queue;
@@ -19,10 +17,16 @@ public class Client {
     private final InetSocketAddress local;
     private Socket comm;
 
-    DatagramSocket udpSocket;
-    final Map<Integer, UdpSession> udpSessions = new ConcurrentHashMap<>();
-    final Map<String, Integer> reverseUdp = new ConcurrentHashMap<>();
-    final AtomicInteger udpCounter = new AtomicInteger(200_000);
+
+    private final Map<Integer, Socket> tcpSessions = new ConcurrentHashMap<>();
+    private DataOutputStream tunnelOut;
+    private final Map<Integer, Queue<byte[]>> pendingData = new ConcurrentHashMap<>();
+
+    private DatagramSocket udpSocket;
+    private final Map<Integer, UdpSession> udpSessions = new ConcurrentHashMap<>();
+    private final Map<String, Integer> reverseUdp = new ConcurrentHashMap<>();
+    private final AtomicInteger udpCounter = new AtomicInteger(200_000);
+
     private long lastRttMs;
     private long pingSentTs;
 
@@ -30,10 +34,6 @@ public class Client {
         this.server = server;
         this.local = local;
     }
-
-    private final Map<Integer, Socket> connections = new ConcurrentHashMap<>();
-    private DataOutputStream out;
-    private final Map<Integer, Queue<byte[]>> pendingData = new ConcurrentHashMap<>();
 
     public void start() {
         new Thread(() -> {
@@ -43,7 +43,7 @@ public class Client {
         while (true) {
             try {
                 comm = new Socket(server.getAddress(), server.getPort());
-                out = new DataOutputStream(comm.getOutputStream());
+                tunnelOut = new DataOutputStream(comm.getOutputStream());
                 log("Tunnel Connected");
 
                 comm.setTcpNoDelay(true);
@@ -62,7 +62,7 @@ public class Client {
                         case TCP_DATA -> {
                             byte[] data = in.readNBytes(len);
 
-                            Socket lc = connections.get(id);
+                            Socket lc = tcpSessions.get(id);
                             if (lc != null) {
                                 log("Sent to local server id=" + id + " len=" + len);
                                 OutputStream os = lc.getOutputStream();
@@ -77,7 +77,7 @@ public class Client {
                         }
                         case TCP_CLOSE -> {
                             pendingData.remove(id);
-                            Socket lc = connections.remove(id);
+                            Socket lc = tcpSessions.remove(id);
                             if (lc != null) lc.close();
                         }
                         case PONG -> {
@@ -92,10 +92,11 @@ public class Client {
                 }
             } catch (Exception e) {
                 log("Tunnel Disconnected: " + e.getMessage());
-                for (Integer i : connections.keySet()) {
+                for (Integer i : tcpSessions.keySet()) {
                     try {
-                        connections.remove(i).close();
-                    } catch (IOException ignored) {}
+                        tcpSessions.remove(i).close();
+                    } catch (IOException ignored) {
+                    }
                 }
             } finally {
                 Tunnel.sleep(5000);
@@ -103,11 +104,41 @@ public class Client {
         }
     }
 
+    private void readUdpReplies(int id, DatagramSocket socket) {
+        byte[] buf = new byte[1500];
+        try {
+            while (!socket.isClosed()) {
+                DatagramPacket pkt = new DatagramPacket(buf, buf.length);
+                socket.receive(pkt);
+                sendToTunnelServer(UDP_DATA, id, pkt.getData(), pkt.getLength());
+                UdpSession s = udpSessions.get(id);
+                if (s != null) s.lastSeen = System.currentTimeMillis();
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private UdpSession createUdpSession(int id) {
+        try {
+            DatagramSocket s = new DatagramSocket(0);
+            UdpSession session = new UdpSession(InetAddress.getByName(local.getHostName()), local.getPort(), local + ":" + id);
+            session.socket = s;
+            new Thread(() -> readUdpReplies(id, s)).start();
+            return session;
+        } catch (Exception e) {
+            log("udp error");
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+
     private void connectLocal(int id) {
         try {
             Socket lc = new Socket(local.getAddress(), local.getPort());
             lc.setTcpNoDelay(true);
-            connections.put(id, lc);
+            tcpSessions.put(id, lc);
 
             Queue<byte[]> queue = pendingData.remove(id);
             if (queue != null) {
@@ -137,7 +168,7 @@ public class Client {
         } catch (Exception e) {
             log("local-" + id + " " + e.getMessage());
         } finally {
-            connections.remove(id);
+            tcpSessions.remove(id);
             pendingData.remove(id);
             try {
                 sendToTunnelServer(TCP_CLOSE, id, new byte[0]);
@@ -170,13 +201,14 @@ public class Client {
     }
 
     private synchronized void sendToTunnelServer(byte type, int id, byte[] data, int len) throws IOException {
-        if (out == null) return;
-        out.writeByte(type);
-        out.writeInt(id);
-        out.writeInt(len);
+        if (tunnelOut == null) return;
+        log("Sending (client -> server) " + mapType(type) + " id=" + id + " len=" + len);
+        tunnelOut.writeByte(type);
+        tunnelOut.writeInt(id);
+        tunnelOut.writeInt(len);
         if (len > 0) {
-            out.write(data, 0, len);
+            tunnelOut.write(data, 0, len);
         }
-        out.flush();
+        tunnelOut.flush();
     }
 }

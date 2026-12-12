@@ -6,9 +6,13 @@ public class Tunnel {
     static final byte TCP_CLOSE = 3;
     static final byte PING = 4;
     static final byte PONG = 5;
+    static final byte UDP_DATA = 6;
+    static final byte UDP_CLOSE = 7;
 
     public static void main(String[] a) {
         ArgParser args = new ArgParser(a);
+
+        String type = args.getFlag("type"); // client or server
     }
 
     public static void sleep(int i) {
@@ -28,7 +32,9 @@ public class Tunnel {
             case TCP_CLOSE -> "TCP_CLOSE";
             case PING -> "PING";
             case PONG -> "PONG";
-            default -> "UNKNOWN";
+            case UDP_DATA -> "UDP_DATA";
+            case UDP_CLOSE -> "UDP_CLOSE";
+            default -> "UNKNOWN(" + type + ")";
         };
     }
 }

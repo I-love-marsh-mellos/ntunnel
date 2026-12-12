@@ -6,6 +6,14 @@ public class TestServer {
     public static void main(String[] args) throws Exception {
         Server server = new Server(new InetSocketAddress(4000), new InetSocketAddress(10500));
         new Thread(server::startComm).start();
-        server.startForward();
+        new Thread(() -> {
+            try {
+                server.startForward();
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        }).start();
+
+        server.startUdp();
     }
 }
