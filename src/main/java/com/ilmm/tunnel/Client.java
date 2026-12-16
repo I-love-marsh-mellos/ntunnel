@@ -3,6 +3,7 @@ package com.ilmm.tunnel;
 import java.io.*;
 import java.net.*;
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
@@ -85,7 +86,21 @@ public class Client {
                                 in.skipNBytes(len);
                                 lastRttMs = System.currentTimeMillis() - pingSentTs;
                                 System.out.println("Ping: " + lastRttMs + "ms");
-                                continue;
+                            }
+                        }
+                        case UDP_DATA -> {
+                            udpSessions.computeIfAbsent(id, k -> createUdpSession(id));
+                            UdpSession s = udpSessions.get(id);
+                            if (s != null) {
+                                s.lastSeen = System.currentTimeMillis();
+                                s.socket.send(new DatagramPacket(in.readNBytes(len), len, s.address, s.port));
+                            }
+                        }
+                        case UDP_CLOSE -> {
+                            UdpSession s = udpSessions.remove(id);
+                            if (s != null) {
+                                s.socket.close();
+                                reverseUdp.remove(s.key);
                             }
                         }
                     }
@@ -95,8 +110,7 @@ public class Client {
                 for (Integer i : tcpSessions.keySet()) {
                     try {
                         tcpSessions.remove(i).close();
-                    } catch (IOException ignored) {
-                    }
+                    } catch (IOException ignored) {}
                 }
             } finally {
                 Tunnel.sleep(5000);
@@ -119,6 +133,8 @@ public class Client {
         }
     }
 
+
+
     private UdpSession createUdpSession(int id) {
         try {
             DatagramSocket s = new DatagramSocket(0);
@@ -133,6 +149,50 @@ public class Client {
         }
     }
 
+    void startUdp() throws IOException {
+        udpSocket = new DatagramSocket(0);
+        log("Client UDP listening on " + udpSocket.getLocalPort());
+
+        new Thread(() -> {
+            while (true) {
+                sleep(5900);
+                long now = System.currentTimeMillis();
+                udpSessions.entrySet().removeIf(e -> {
+                    if (now - e.getValue().lastSeen > 60000) {
+                        try {
+                            sendToTunnelServer(UDP_CLOSE, e.getKey(), new byte[0]);
+                            return true;
+                        } catch (IOException ex) {
+                            ex.printStackTrace();
+                        }
+                    }
+                    return false;
+                });
+            }
+        }).start();
+
+        byte[] buf = new byte[1500];
+        while (true) {
+            DatagramPacket pkt = new DatagramPacket(buf, buf.length);
+            try {
+                udpSocket.receive(pkt);
+            } catch (SocketException e) {
+
+            }
+
+            InetAddress addr = pkt.getAddress();
+            int srcPort = pkt.getPort();
+            String key = addr.toString() + ":" + srcPort;
+
+            int id = reverseUdp.computeIfAbsent(key, k -> {
+                int newId = udpCounter.getAndIncrement();
+                udpSessions.put(newId, new UdpSession(addr, srcPort, key));
+                return newId;
+            });
+
+            sendToTunnelServer(UDP_DATA, id, Arrays.copyOf(pkt.getData(), pkt.getLength()));
+        }
+    }
 
     private void connectLocal(int id) {
         try {

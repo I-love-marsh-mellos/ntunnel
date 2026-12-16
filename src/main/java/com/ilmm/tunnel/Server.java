@@ -30,7 +30,11 @@ public class Server {
 
     public void startComm() {
         while (true) {
-            try (ServerSocket server = new ServerSocket(comm.getPort(), 0, comm.getAddress())) {
+            ServerSocket server = null;
+
+            try {
+                server = new ServerSocket(comm.getPort(), 0, comm.getAddress());
+
                 log("Comm server listening on " + comm.getHostString() + ":" + comm.getPort());
                 Socket sock = server.accept();
                 log("Tunnel connected: " + sock.getRemoteSocketAddress());
@@ -74,6 +78,14 @@ public class Server {
             } catch (Exception e) {
                 log("Tunnel Disconnected: " + e.getMessage());
                 sleep(2000);
+            } finally {
+                if (server != null) {
+                    try {
+                        server.close();
+                    } catch (IOException e) {
+                        throw new RuntimeException(e);
+                    }
+                }
             }
         }
     }
@@ -100,18 +112,22 @@ public class Server {
             log("Forward port listening on " + forward.getHostString() + ":" + forward.getPort());
 
             while (true) {
-                Socket client = server.accept();
-                int id = tcpCounter.getAndIncrement();
-                tcpSessions.put(id, client);
+                try {
+                    Socket client = server.accept();
+                    int id = tcpCounter.getAndIncrement();
+                    tcpSessions.put(id, client);
 
-                // flush anything that arrived early
-                flushPending(id, client);
+                    // flush anything that arrived early
+                    flushPending(id, client);
 
-                log("New connection #" + id);
+                    log("New connection #" + id);
 
-                sendToTunnelClient(NEW_CONN, id, new byte[0]);
+                    sendToTunnelClient(NEW_CONN, id, new byte[0]);
 
-                new Thread(() -> handleClient(id, client)).start();
+                    new Thread(() -> handleClient(id, client)).start();
+                } catch (RuntimeException e) {
+                    e.printStackTrace();
+                }
             }
         }
     }
@@ -125,8 +141,8 @@ public class Server {
                 sendToTunnelClient(TCP_DATA, id, buf, len);
             }
         } catch (Exception e) {
-            log("LOCAL READ ERROR id=" + id + " " + e);
-            e.printStackTrace();
+//            log("LOCAL READ ERROR id=" + id + " " + e);
+//            e.printStackTrace();
         } finally {
             tcpSessions.remove(id);
             log("Connection closed #" + id);

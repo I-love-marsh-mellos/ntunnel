@@ -6,8 +6,8 @@ public class TunnelTesterTestItself {
                 TunnelTester.main(new String[]{
                         "server",
                         "--bind=127.0.0.1",
-                        "--tcp-port=10401",
-                        "--udp-port=10401",
+                        "--tcp-port=10402",
+                        "--udp-port=10402",
                 });
             } catch (Exception e) {
                 throw new RuntimeException(e);
@@ -18,8 +18,8 @@ public class TunnelTesterTestItself {
         try {
             TunnelTester.main(new String[]{
                     "client", "--host=127.0.0.1",
-                    "--tcp-port=10401",
-                    "--udp-port=10401",
+                    "--tcp-port=10402",
+                    "--udp-port=10402",
                     "--hours=6",
                     "--long-streams=4",
                     "--short-interval-ms=1500",
