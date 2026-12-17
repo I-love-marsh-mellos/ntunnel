@@ -9,6 +9,8 @@ public class Tunnel {
     static final byte UDP_DATA = 6;
     static final byte UDP_CLOSE = 7;
 
+    static final byte AUTH = 16;
+
     static final byte[] EMPTY_PACKET = new byte[0];
 
     public static void main(String[] a) {

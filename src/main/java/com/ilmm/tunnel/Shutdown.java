@@ -1,9 +1,11 @@
 package com.ilmm.tunnel;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 class Shutdown {
+    private final List<String> states = new ArrayList<>();
     private final List<AutoCloseable> resources = new CopyOnWriteArrayList<>();
     private final List<Thread> threads = new CopyOnWriteArrayList<>();
     private volatile boolean done = false;
@@ -39,5 +41,17 @@ class Shutdown {
 
     boolean isRunning() {
         return !done;
+    }
+
+    void setState(String k, boolean v) {
+        if (v) {
+            states.add(k);
+        } else {
+            states.remove(k);
+        }
+    }
+
+    boolean getState(String k) {
+        return states.contains(k);
     }
 }

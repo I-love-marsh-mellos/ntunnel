@@ -8,7 +8,7 @@ public class TestServer {
         Crypto crypto = new Crypto("tunneltestkey");
 
         Server server = new Server(new InetSocketAddress(10405), new InetSocketAddress(10500));
-//        server.setCrypto(crypto);
+        server.setCrypto(crypto);
         new Thread(server::startComm).start();
         new Thread(() -> {
             try {

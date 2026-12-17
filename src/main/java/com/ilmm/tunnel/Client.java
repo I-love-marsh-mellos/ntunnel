@@ -2,7 +2,6 @@ package com.ilmm.tunnel;
 
 import java.io.*;
 import java.net.*;
-import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Queue;
@@ -13,23 +12,18 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static com.ilmm.tunnel.Tunnel.*;
 
 public class Client {
-    private static final int PING_INTERVAL_MS = 10000;
     private final InetSocketAddress server;
     private final InetSocketAddress local;
-    private Socket comm;
+    private Socket sock;
 
-
-    private final Map<Integer, Socket> tcpSessions = new ConcurrentHashMap<>();
+    private final Map<Integer, Socket> connections = new ConcurrentHashMap<>();
     private DataOutputStream tunnelOut;
     private final Map<Integer, Queue<byte[]>> pendingData = new ConcurrentHashMap<>();
 
     private DatagramSocket udpSocket;
     private final Map<Integer, UdpSession> udpSessions = new ConcurrentHashMap<>();
     private final Map<String, Integer> reverseUdp = new ConcurrentHashMap<>();
-    private final AtomicInteger udpCounter = new AtomicInteger(200_000);
-
-    private long lastRttMs;
-    private long pingSentTs;
+    private final AtomicInteger udpCounter = new AtomicInteger(200000);
 
     private Shutdown shutdown;
     private Crypto crypto;
@@ -39,270 +33,231 @@ public class Client {
         this.local = local;
     }
 
-    public void setCrypto(Crypto crypto) {
-        this.crypto = crypto;
-    }
-
-    public void start() {
+    public void startComm() {
         shutdown = new Shutdown();
-
-        shutdown.start("ping", this::pingLoop);
 
         while (shutdown.isRunning()) {
             try {
-                comm = new Socket(server.getAddress(), server.getPort());
-                tunnelOut = new DataOutputStream(comm.getOutputStream());
-                log("Tunnel Connected");
+                sock = new Socket(server.getAddress(), server.getPort());
+                tunnelOut = new DataOutputStream(sock.getOutputStream());
+                log("Connected to server");
 
-                comm.setTcpNoDelay(true);
+                if (crypto != null) {
+                    byte[] token = crypto.makeAuthToken();
+                    tunnelOut.writeByte(AUTH);
+                    tunnelOut.writeInt(token.length);
+                    tunnelOut.write(token);
+                    tunnelOut.flush();
+                    log("Auth token sent");
+                }
 
-                DataInputStream in = new DataInputStream(comm.getInputStream());
+                sock.setTcpNoDelay(true);
+
+                DataInputStream in = new DataInputStream(sock.getInputStream());
 
                 while (shutdown.isRunning()) {
                     byte type = in.readByte();
                     int id = in.readInt();
                     int len = in.readInt();
-                    byte[] data = in.readNBytes(len);
 
-                    if (crypto != null && data.length > 0) {
-                        data = crypto.decrypt(data);
-                        len = data.length;
-                    }
+                    if (type == NEW_CONN) {
+                        shutdown.start("client-" + id, () -> {
+                            try {
+                                log("Connecting to " + local + " id=" + id);
+                                Socket lc = new Socket(local.getAddress(), local.getPort());
+                                log("Connected " + local + " id=" + id);
 
-                    log("Receiving " + mapType(type) + " id=" + id + " len=" + len);
+                                lc.setTcpNoDelay(true);
 
-                    switch (type) {
-                        case NEW_CONN -> shutdown.start("local", () -> connectLocal(id));
-                        case TCP_DATA -> {
-                            Socket lc = tcpSessions.get(id);
-                            if (lc != null) {
-                                log("Sent to local server id=" + id + " len=" + len);
-                                OutputStream os = lc.getOutputStream();
-                                os.write(data);
-                                os.flush();
-                            } else {
-                                // Buffer it instead of blocking
-                                pendingData.computeIfAbsent(id, k -> new ConcurrentLinkedQueue<>()).add(data);
+                                connections.put(id, lc);
 
-                                log("Buffered id=" + id + " len=" + len);
+                                // Flush any buffered data
+                                Queue<byte[]> queue = pendingData.remove(id);
+                                if (queue != null) {
+                                    OutputStream os = lc.getOutputStream();
+                                    byte[] chunk;
+                                    while ((chunk = queue.poll()) != null) {
+                                        os.write(chunk);
+                                    }
+                                    os.flush();
+                                    log("Flushed buffered data for id=" + id);
+                                }
+
+                                handleLocal(id, lc);
+                            } catch (IOException e) {
+                                System.err.println("Connection to " + local + " could not be established\n"
+                                        + e.getMessage());
+
+                                sendPacketTunnelServer(TCP_CLOSE, id, new byte[0]);
                             }
+                        }).start();
+                        log("Opened local connection #" + id);
+                    } else if (type == TCP_DATA) {
+                        byte[] data = in.readNBytes(len);
+                        if (crypto != null && data.length > 0) data = crypto.decrypt(data);
+
+                        Socket lc = connections.get(id);
+                        if (lc != null) {
+                            log("Sent to local server id=" + id + " len=" + len);
+                            OutputStream os = lc.getOutputStream();
+                            os.write(data);
+                            os.flush();
+                        } else {
+                            // Buffer it instead of blocking
+                            pendingData.computeIfAbsent(id, k -> new ConcurrentLinkedQueue<>()).add(data);
+
+                            log("Buffered id=" + id + " len=" + len);
                         }
-                        case TCP_CLOSE -> {
-                            // causing connections to close too early
-//                            pendingData.remove(id);
-//                            Socket lc = tcpSessions.remove(id);
-//                            if (lc != null) lc.close();
-                        }
-                        case PONG -> {
-                            if (pingSentTs > 0) {
-                                lastRttMs = System.currentTimeMillis() - pingSentTs;
-                                System.out.println("Ping: " + lastRttMs + "ms");
+                    } else if (type == TCP_CLOSE) {
+                        pendingData.remove(id);
+                        Socket lc = connections.remove(id);
+                        if (lc != null) lc.close();
+                    } else if (type == UDP_DATA) {
+                        byte[] data = in.readNBytes(len);
+                        if (crypto != null && data.length > 0) data = crypto.decrypt(data);
+
+                        udpSessions.computeIfAbsent(id, k -> {
+                            try {
+                                DatagramSocket s = new DatagramSocket(0);
+                                UdpSession session = new UdpSession(
+                                        InetAddress.getByName(local.getHostName()), local.getPort(),
+                                        local + ":" + id
+                                );
+                                session.socket = s;
+                                new Thread(() -> readUdpReplies(id, s)).start();
+                                return session;
+                            } catch (Exception e) {
+                                log("UDP session create failed: " + e.getMessage());
+                                return null;
                             }
+                        });
+
+                        UdpSession session = udpSessions.get(id);
+                        if (session != null) {
+                            session.lastSeen = System.currentTimeMillis();
+                            DatagramPacket pkt = new DatagramPacket(
+                                    data, data.length, session.address, session.port);
+                            session.socket.send(pkt);
                         }
-                        case UDP_DATA -> {
-                            udpSessions.computeIfAbsent(id, k -> createUdpSession(id));
-                            UdpSession s = udpSessions.get(id);
-                            if (s != null) {
-                                s.lastSeen = System.currentTimeMillis();
-                                s.socket.send(new DatagramPacket(data, len, s.address, s.port));
-                            }
-                        }
-                        case UDP_CLOSE -> {
-                            UdpSession s = udpSessions.remove(id);
-                            if (s != null) {
-                                s.socket.close();
-                                reverseUdp.remove(s.key);
-                            }
+                    } else if (type == UDP_CLOSE) {
+                        UdpSession s = udpSessions.remove(id);
+                        if (s != null) {
+                            s.socket.close();
+                            reverseUdp.remove(s.key);
                         }
                     }
                 }
             } catch (Exception e) {
-                log("Tunnel Disconnected: " + e.getMessage());
-                for (Integer i : tcpSessions.keySet()) {
+                log("Disconnected: " + e.getMessage());
+                for (Socket socket : connections.values()) {
                     try {
-                        tcpSessions.remove(i).close();
-                    } catch (IOException ignored) {}
+                        socket.close();
+                    } catch (IOException ignored) {
+                    }
                 }
-            } finally {
-                if (shutdown.isRunning()) Tunnel.sleep(5000);
+
+                sleep(3000);
             }
         }
     }
 
-    private void readUdpReplies(int id, DatagramSocket socket) {
+    void readUdpReplies(int id, DatagramSocket socket) {
         byte[] buf = new byte[1500];
         try {
-            while (!socket.isClosed() && shutdown.isRunning()) {
+            while (!socket.isClosed()) {
                 DatagramPacket pkt = new DatagramPacket(buf, buf.length);
                 socket.receive(pkt);
-                sendToTunnelServer(UDP_DATA, id, pkt.getData(), pkt.getLength());
+                byte[] data = Arrays.copyOf(pkt.getData(), pkt.getLength());
+                log("UDP reply from local id=" + id + " len=" + data.length);
+                sendPacketTunnelServer(UDP_DATA, id, data);
+
                 UdpSession s = udpSessions.get(id);
                 if (s != null) s.lastSeen = System.currentTimeMillis();
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            if (!socket.isClosed()) log("UDP reply read error id=" + id + ": " + e.getMessage());
         }
     }
 
-    private UdpSession createUdpSession(int id) {
-        try {
-            DatagramSocket s = new DatagramSocket(0);
-            UdpSession session = new UdpSession(InetAddress.getByName(local.getHostName()), local.getPort(), local + ":" + id);
-            session.socket = s;
-            shutdown.start("read-udp-replies-" + id, () -> readUdpReplies(id, s));
-            return session;
-        } catch (Exception e) {
-            log("udp error");
-            e.printStackTrace();
-            return null;
-        }
-    }
-
-    public void startUdp() throws IOException {
-        udpSocket = new DatagramSocket(0);
-        log("Client UDP listening on " + udpSocket.getLocalPort());
-
-        shutdown.start("udp", () -> {
-            while (shutdown.isRunning()) {
-                sleep(5900);
-                long now = System.currentTimeMillis();
-                udpSessions.entrySet().removeIf(e -> {
-                    if (now - e.getValue().lastSeen > 60000) {
-                        try {
-                            sendToTunnelServer(UDP_CLOSE, e.getKey(), EMPTY_PACKET);
-                            return true;
-                        } catch (IOException ex) {
-                            ex.printStackTrace();
-                        } catch (CryptoException ex) {
-                            log("Crypto Error");
-                            ex.printStackTrace();
-                            shutdown.shutdown();
-                        }
-                    }
-                    return false;
-                });
-            }
-        }).start();
-
-        byte[] buf = new byte[1500];
-        while (shutdown.isRunning()) {
-            DatagramPacket pkt = new DatagramPacket(buf, buf.length);
-            try {
-                udpSocket.receive(pkt);
-            } catch (SocketException e) {
-
-            }
-
-            InetAddress addr = pkt.getAddress();
-            int srcPort = pkt.getPort();
-            String key = addr.toString() + ":" + srcPort;
-
-            int id = reverseUdp.computeIfAbsent(key, k -> {
-                int newId = udpCounter.getAndIncrement();
-                udpSessions.put(newId, new UdpSession(addr, srcPort, key));
-                return newId;
-            });
-
-            try {
-                sendToTunnelServer(UDP_DATA, id, Arrays.copyOf(pkt.getData(), pkt.getLength()));
-            } catch (CryptoException e) {
-                log("Crypto Error");
-                e.printStackTrace();
-                shutdown.shutdown();
-            }
-        }
-    }
-
-    private void connectLocal(int id) {
-        try {
-            Socket lc = new Socket(local.getAddress(), local.getPort());
-            lc.setTcpNoDelay(true);
-            tcpSessions.put(id, lc);
-
-            Queue<byte[]> queue = pendingData.remove(id);
-            if (queue != null) {
-                OutputStream os = lc.getOutputStream();
-                byte[] chunk;
-                while ((chunk = queue.poll()) != null)
-                    os.write(chunk);
-                os.flush();
-            }
-
-            handleLocal(id, lc);
-        } catch (IOException e) {
-            log("#" + id + " Connection to " + local + " failed: " + e.getMessage());
-            try {
-                sendToTunnelServer(TCP_CLOSE, id, EMPTY_PACKET);
-            } catch (IOException ignored) {
-
-            } catch (CryptoException ex) {
-                log("Crypto Error");
-                e.printStackTrace();
-                shutdown.shutdown();
-            }
-        }
-    }
-
-    private void handleLocal(int id, Socket lc) {
+    void handleLocal(int id, Socket lc) {
+        System.out.println("Start reading from local id=" + id);
         try (lc; InputStream in = lc.getInputStream()) {
             byte[] buf = new byte[8192];
             int len;
+
             while ((len = in.read(buf)) != -1) {
-                sendToTunnelServer(TCP_DATA, id, buf, len);
+                log("Reading from local id=" + id + " len=" + len);
+                sendPacketTunnelServer(TCP_DATA, id, Arrays.copyOf(buf, len));
             }
         } catch (Exception e) {
-            log("local-" + id + " " + e.getMessage());
+            System.out.println(e.getMessage());
         } finally {
-            tcpSessions.remove(id);
-            pendingData.remove(id);
-            try {
-                sendToTunnelServer(TCP_CLOSE, id, EMPTY_PACKET);
-            } catch (IOException ignored) {
-
-            } catch (CryptoException e) {
-                log("Crypto Error");
-                e.printStackTrace();
-                shutdown.shutdown();
-            }
-            log("#" + id + " closed");
+            connections.remove(id);
+            sendPacketTunnelServer(TCP_CLOSE, id, new byte[0]);
+            log("Closed local #" + id);
         }
     }
 
-    private void pingLoop() {
+    synchronized void sendPacketTunnelServer(byte type, int id, byte[] data) {
+        try {
+            if (crypto != null && data.length > 0) data = crypto.encrypt(data);
+
+            log("Sending (client -> server) " + mapType(type) + " id=" + id + " len=" + data.length);
+            tunnelOut.writeByte(type);
+            tunnelOut.writeInt(id);
+            tunnelOut.writeInt(data.length);
+            tunnelOut.write(data);
+            tunnelOut.flush();
+        } catch (Exception e) {
+            log("Send error: " + e.getMessage());
+        }
+    }
+
+    public void startUdp() throws Exception {
+        udpSocket = new DatagramSocket(0);
+        log("Client UDP listening on " + udpSocket.getLocalPort());
+
+        byte[] buf = new byte[1500];
+
+        shutdown.start("udp", () -> {
+            while (shutdown.isRunning()) {
+                long now = System.currentTimeMillis();
+
+                udpSessions.entrySet().removeIf(e -> {
+                    if (now - e.getValue().lastSeen > 60000) {
+                        sendPacketTunnelServer(UDP_CLOSE, e.getKey(), new byte[0]);
+                        return true;
+                    }
+                    return false;
+                });
+
+                sleep(5000);
+            }
+        });
+
         while (shutdown.isRunning()) {
-            if (lastRttMs > 10000) {
-                log("Ping too high, reconnecting");
+            DatagramPacket packet = new DatagramPacket(buf, buf.length);
+            udpSocket.receive(packet);
 
-                try {
-                    comm.close();
-                } catch (IOException ignored) {}
-            }
+            InetAddress addr = packet.getAddress();
+            int portRemote = packet.getPort();
 
-            sleep(PING_INTERVAL_MS);
+            String key = addr.toString() + ":" + portRemote;
 
-            pingSentTs = System.currentTimeMillis();
-            try {
-                sendToTunnelServer(PING, -1, ByteBuffer.allocate(8).putLong(pingSentTs).array());
-            } catch (Exception ignored) {}
+            int id = reverseUdp.computeIfAbsent(key, k -> {
+                int newId = udpCounter.getAndIncrement();
+                udpSessions.put(newId, new UdpSession(addr, portRemote, key));
+                log("New client UDP session id=" + newId);
+                return newId;
+            });
+
+            byte[] data = Arrays.copyOf(packet.getData(), packet.getLength());
+
+            sendPacketTunnelServer(UDP_DATA, id, data);
         }
     }
 
-    private synchronized void sendToTunnelServer(byte type, int id, byte[] data) throws IOException, CryptoException {
-        sendToTunnelServer(type, id, data, data != null ? data.length : 0);
-    }
-
-    private synchronized void sendToTunnelServer(byte type, int id, byte[] data, int len) throws IOException, CryptoException {
-        if (tunnelOut == null) return;
-        data = (crypto != null && data.length > 0) ? crypto.encrypt(data) : data;
-        if (crypto != null) len = data.length;
-
-        log("Sending (client -> server) " + mapType(type) + " id=" + id + " len=" + len);
-        tunnelOut.writeByte(type);
-        tunnelOut.writeInt(id);
-        tunnelOut.writeInt(len);
-        if (len > 0) {
-            tunnelOut.write(data, 0, len);
-        }
-        tunnelOut.flush();
+    public void setCrypto(Crypto crypto) {
+        this.crypto = crypto;
     }
 }
