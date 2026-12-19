@@ -10,11 +10,15 @@ class Shutdown {
     private final List<Thread> threads = new CopyOnWriteArrayList<>();
     private volatile boolean done = false;
 
-    void register(AutoCloseable r) {
+    public void register(AutoCloseable r) {
         resources.add(r);
     }
 
-    Thread start(String name, Runnable r) {
+    public void unregister(AutoCloseable r) {
+        resources.remove(r);
+    }
+
+    public Thread start(String name, Runnable r) {
         Thread t = new Thread(r, name);
         t.setDaemon(true);
         threads.add(t);
@@ -22,16 +26,14 @@ class Shutdown {
         return t;
     }
 
-    void shutdown() {
+    public void shutdown() {
         if (done) return;
         done = true;
         threads.forEach(Thread::interrupt);
         resources.forEach(r -> {
             try {
                 r.close();
-            } catch (
-                    Exception ignored) {
-            }
+            } catch (Exception ignored) {}
         });
     }
 

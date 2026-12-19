@@ -12,6 +12,7 @@ public class TestClient {
         client.setCrypto(crypto);
         new Thread(client::startComm).start();
 
+        client.startTcp();
         client.startUdp();
     }
 }

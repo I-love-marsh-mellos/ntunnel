@@ -27,6 +27,7 @@ public class Client {
 
     private Shutdown shutdown;
     private Crypto crypto;
+    private boolean tcpEnabled = false;
 
     public Client(InetSocketAddress server, InetSocketAddress local) {
         this.server = server;
@@ -34,7 +35,9 @@ public class Client {
     }
 
     public void startComm() {
+        if (shutdown != null && shutdown.getState("comm")) return;
         shutdown = new Shutdown();
+        shutdown.setState("comm", true);
 
         while (shutdown.isRunning()) {
             try {
@@ -61,6 +64,11 @@ public class Client {
                     int len = in.readInt();
 
                     if (type == NEW_CONN) {
+                        if (!tcpEnabled) {
+                            sendPacketTunnelServer(TCP_CLOSE, id, EMPTY_PACKET);
+                            continue;
+                        }
+
                         shutdown.start("client-" + id, () -> {
                             try {
                                 log("Connecting to " + local + " id=" + id);
@@ -85,8 +93,7 @@ public class Client {
 
                                 handleLocal(id, lc);
                             } catch (IOException e) {
-                                System.err.println("Connection to " + local + " could not be established\n"
-                                        + e.getMessage());
+                                System.err.println("Connection to " + local + " could not be established\n" + e.getMessage());
 
                                 sendPacketTunnelServer(TCP_CLOSE, id, new byte[0]);
                             }
@@ -124,7 +131,7 @@ public class Client {
                                         local + ":" + id
                                 );
                                 session.socket = s;
-                                new Thread(() -> readUdpReplies(id, s)).start();
+                                shutdown.start("udp-reply-" + id, () -> readUdpReplies(id, s));
                                 return session;
                             } catch (Exception e) {
                                 log("UDP session create failed: " + e.getMessage());
@@ -152,11 +159,16 @@ public class Client {
                 for (Socket socket : connections.values()) {
                     try {
                         socket.close();
-                    } catch (IOException ignored) {
-                    }
+                    } catch (IOException ignored) {}
                 }
 
-                sleep(3000);
+                tunnelOut = null;
+                connections.clear();
+                pendingData.clear();
+                udpSessions.clear();
+                reverseUdp.clear();
+
+                if (shutdown.isRunning()) sleep(3000);
             }
         }
     }
@@ -179,7 +191,7 @@ public class Client {
         }
     }
 
-    void handleLocal(int id, Socket lc) {
+    private void handleLocal(int id, Socket lc) {
         System.out.println("Start reading from local id=" + id);
         try (lc; InputStream in = lc.getInputStream()) {
             byte[] buf = new byte[8192];
@@ -198,7 +210,7 @@ public class Client {
         }
     }
 
-    synchronized void sendPacketTunnelServer(byte type, int id, byte[] data) {
+    private synchronized void sendPacketTunnelServer(byte type, int id, byte[] data) {
         try {
             if (crypto != null && data.length > 0) data = crypto.encrypt(data);
 
@@ -258,6 +270,11 @@ public class Client {
     }
 
     public void setCrypto(Crypto crypto) {
+        if (shutdown.isRunning()) throw new IllegalStateException("crypto cannot be set while running");
         this.crypto = crypto;
+    }
+
+    public void startTcp() {
+        this.tcpEnabled = true;
     }
 }
