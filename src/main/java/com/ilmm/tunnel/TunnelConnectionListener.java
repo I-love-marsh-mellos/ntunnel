@@ -1,5 +1,7 @@
 package com.ilmm.tunnel;
 
-public class TunnelConnectionListener {
+public interface TunnelConnectionListener {
+    void opened(String s);
 
+    void closed(String message);
 }

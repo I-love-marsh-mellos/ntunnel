@@ -105,12 +105,12 @@ public class Server {
                     int id = in.readInt();
                     int len = in.readInt();
 
+                    byte[] data = in.readNBytes(len);
+                    if (crypto != null && data.length > 0) data = crypto.decrypt(data);
+
                     log("Receiving " + mapType(type) + " id=" + id + " len=" + len);
 
                     if (type == TCP_DATA) {
-                        byte[] data = in.readNBytes(len);
-                        if (crypto != null && data.length > 0) data = crypto.decrypt(data);
-
                         pendingWrites.computeIfAbsent(id, k -> new ConcurrentLinkedQueue<>()).add(data);
 
                         Socket s = connections.get(id);
@@ -121,9 +121,6 @@ public class Server {
                         Socket s = connections.remove(id);
                         if (s != null) s.close();
                     } else if (type == UDP_DATA) {
-                        byte[] data = in.readNBytes(len);
-                        if (crypto != null && data.length > 0) data = crypto.decrypt(data);
-
                         UdpSession session = udpSessions.get(id);
                         if (session != null) {
                             DatagramPacket packet = new DatagramPacket(
@@ -238,7 +235,7 @@ public class Server {
 
                 sleep(5000);
             }
-        }).start();
+        });
 
         while (shutdown.isRunning()) {
             DatagramPacket packet = new DatagramPacket(buf, buf.length);
@@ -287,11 +284,11 @@ public class Server {
                 sleep(30_000);
                 seenNonces.clear();
             }
-        }).start();
+        });
     }
 
     public void setCrypto(Crypto crypto) {
-        if (shutdown.isRunning()) throw new IllegalStateException("crypto cannot be set while running");
+        if (shutdown != null && shutdown.isRunning()) throw new IllegalStateException("crypto cannot be set while running");
         this.crypto = crypto;
     }
 }

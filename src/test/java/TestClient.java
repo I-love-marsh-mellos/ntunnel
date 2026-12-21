@@ -1,5 +1,7 @@
 import com.ilmm.tunnel.Client;
+import com.ilmm.tunnel.ClientTunnelConnection;
 import com.ilmm.tunnel.Crypto;
+import com.ilmm.tunnel.EventTarget;
 
 import java.net.InetSocketAddress;
 
@@ -8,9 +10,9 @@ public class TestClient {
         Crypto crypto = new Crypto("tunneltestkey");
 
         // forward port from the server tunnel to port 9220 on the client tunnel
-        Client client = new Client(new InetSocketAddress("127.0.0.1", 10500), new InetSocketAddress("127.0.0.1", 9220));
-        client.setCrypto(crypto);
-        new Thread(client::startComm).start();
+        ClientTunnelConnection transport = new ClientTunnelConnection(new InetSocketAddress("127.0.0.1", 10500), crypto);
+
+        Client client = new Client(transport, new InetSocketAddress("127.0.0.1", 9220), new EventTarget());
 
         client.startTcp();
         client.startUdp();
