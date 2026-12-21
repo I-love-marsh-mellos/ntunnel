@@ -132,8 +132,6 @@ public class Server {
         while (shutdown.isRunning()) {
             Socket client = server.accept();
 
-            System.out.println("NEW CONN");
-
             int id = connCounter.getAndIncrement();
             connections.put(id, client);
 
