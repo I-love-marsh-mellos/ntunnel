@@ -13,7 +13,6 @@ import static com.ilmm.tunnel.Tunnel.*;
 public class Server {
     private final InetSocketAddress forward;
 
-
     // tcp
     private final Map<Integer, Socket> connections = new ConcurrentHashMap<>();
     private final AtomicInteger connCounter = new AtomicInteger(1);
@@ -26,12 +25,11 @@ public class Server {
     private final AtomicInteger udpCounter = new AtomicInteger(100000); // separate ID space
 
     private final Shutdown shutdown;
-
     private final Metrics metrics;
     private final EventTarget target;
     private final TunnelDataChannel transport;
-    private long lastRttMs;
 
+    private long lastRttMs;
 
     public Server(TunnelDataChannel transport, InetSocketAddress forward, EventTarget target) {
         this.shutdown = new Shutdown();
@@ -51,8 +49,8 @@ public class Server {
             }
 
             @Override
-            public void closed(String m) {
-                target.emit(new TunnelEvent.TunnelDisconnected(m));
+            public void closed(String s) {
+                target.emit(new TunnelEvent.TunnelDisconnected(s));
             }
         });
 
@@ -82,8 +80,7 @@ public class Server {
                         if (q != null && !q.isEmpty()) flushPending(id, s);
                         try {
                             s.shutdownOutput();
-                        } catch (IOException ignored) {
-                        }
+                        } catch (IOException ignored) {}
                     }
                     metrics.removeConn(id);
                 }
@@ -134,21 +131,24 @@ public class Server {
 
         while (shutdown.isRunning()) {
             Socket client = server.accept();
+
+            System.out.println("NEW CONN");
+
             int id = connCounter.getAndIncrement();
             connections.put(id, client);
-
-            // flush anything that arrived early
-            flushPending(id, client);
-
-            target.logExtra("New connection #" + id);
-
-            sendPacketTunnelClient(NEW_CONN, id, EMPTY_PACKET);
 
             shutdown.start("client-" + id, () -> handleClient(id, client));
         }
     }
 
     private void handleClient(int id, Socket client) {
+        // flush anything that arrived early
+        flushPending(id, client);
+
+        target.logExtra("New connection #" + id);
+
+        sendPacketTunnelClient(NEW_CONN, id, EMPTY_PACKET);
+
         try (client; InputStream in = client.getInputStream()) {
             byte[] buf = new byte[8192];
             int len;
@@ -193,8 +193,6 @@ public class Server {
             DatagramPacket packet = new DatagramPacket(buf, buf.length);
             udpSocket.receive(packet);
 
-            System.out.println("Recv UDP Packet");
-
             InetAddress addr = packet.getAddress();
             int portRemote = packet.getPort();
 
@@ -212,9 +210,7 @@ public class Server {
                 session.lastSeen = System.currentTimeMillis();
             }
 
-            byte[] data = Arrays.copyOf(packet.getData(), packet.getLength());
-
-            sendPacketTunnelClient(UDP_DATA, id, data);
+            sendPacketTunnelClient(UDP_DATA, id, packet.getData());
         }
     }
 

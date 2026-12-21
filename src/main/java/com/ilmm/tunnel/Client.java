@@ -13,23 +13,26 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static com.ilmm.tunnel.Tunnel.*;
 
 public class Client {
-    private static final int PING_INTERVAL_MS = 5000;
     private final InetSocketAddress local;
-    private final TunnelDataChannel transport;
-    private final Metrics metrics;
-    private final EventTarget target;
-    private long lastRttMs;
-    private long pingSentTs;
 
+    // tcp
     private final Map<Integer, Socket> connections = new ConcurrentHashMap<>();
     private final Map<Integer, Queue<byte[]>> pendingData = new ConcurrentHashMap<>();
 
+    // udp
     private DatagramSocket udpSocket;
     private final Map<Integer, UdpSession> udpSessions = new ConcurrentHashMap<>();
     private final Map<String, Integer> reverseUdp = new ConcurrentHashMap<>();
     private final AtomicInteger udpCounter = new AtomicInteger(200000);
 
     private final Shutdown shutdown;
+    private final Metrics metrics;
+    private final EventTarget target;
+    private final TunnelDataChannel transport;
+
+    private long lastRttMs;
+    private long pingSentTs;
+    private static final int PING_INTERVAL_MS = 5000;
     private boolean tcpEnabled = false;
 
     public Client(TunnelDataChannel transport, InetSocketAddress local, EventTarget target) {
@@ -52,7 +55,7 @@ public class Client {
             }
 
             @Override
-            public void closed(String message) {
+            public void closed(String s) {
                 connections.values().forEach(sock -> {
                     try {
                         sock.close();
@@ -197,7 +200,7 @@ public class Client {
             while (!socket.isClosed()) {
                 DatagramPacket pkt = new DatagramPacket(buf, buf.length);
                 socket.receive(pkt);
-                byte[] data = Arrays.copyOf(pkt.getData(), pkt.getLength());
+                byte[] data = pkt.getData();
                 target.logExtra("UDP reply from local id=" + id + " len=" + data.length);
                 sendPacketTunnelServer(UDP_DATA, id, data);
 
@@ -277,8 +280,7 @@ public class Client {
                 return newId;
             });
 
-            byte[] data = Arrays.copyOf(packet.getData(), packet.getLength());
-
+            byte[] data = packet.getData();
             sendPacketTunnelServer(UDP_DATA, id, data);
         }
     }

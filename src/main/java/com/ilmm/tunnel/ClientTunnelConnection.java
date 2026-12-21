@@ -45,8 +45,7 @@ public class ClientTunnelConnection extends TunnelDataChannel implements AutoClo
                 if (listener != null) listener.closed(e.getMessage());
                 try {
                     if (sock != null) sock.close();
-                } catch (IOException ignored) {
-                }
+                } catch (IOException ignored) {}
             }
         });
 
@@ -79,14 +78,12 @@ public class ClientTunnelConnection extends TunnelDataChannel implements AutoClo
                 readLoop(sock);
             } catch (Exception e) {
                 if (!running) break;
-                if (target != null)
-                    target.emit(new TunnelEvent.Error("tunnel-connect", e.getMessage()));
+                if (target != null) target.emit(new TunnelEvent.Error("tunnel-connect", e.getMessage()));
             } finally {
                 out = null;
                 try {
                     if (sock != null) sock.close();
-                } catch (IOException ignored) {
-                }
+                } catch (IOException ignored) {}
                 sock = null;
                 if (listener != null) listener.closed("disconnected");
             }
@@ -94,7 +91,6 @@ public class ClientTunnelConnection extends TunnelDataChannel implements AutoClo
             if (running) sleep(3_000);
         }
     }
-
 
     private void readLoop(Socket s) throws IOException {
         DataInputStream in = new DataInputStream(s.getInputStream());
@@ -111,10 +107,8 @@ public class ClientTunnelConnection extends TunnelDataChannel implements AutoClo
                 try {
                     data = crypto.decrypt(data);
                     payloadLen = data.length;
-                } catch (
-                        Exception e) {
-                    if (target != null)
-                        target.emit(new TunnelEvent.Error("decrypt", e.getMessage()));
+                } catch (Exception e) {
+                    if (target != null) target.emit(new TunnelEvent.Error("decrypt", e.getMessage()));
                     continue;
                 }
             }
