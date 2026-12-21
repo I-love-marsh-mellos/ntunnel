@@ -1,7 +1,4 @@
-import com.ilmm.tunnel.Crypto;
-import com.ilmm.tunnel.EventTarget;
-import com.ilmm.tunnel.Server;
-import com.ilmm.tunnel.ServerTunnelConnection;
+import com.ilmm.tunnel.*;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -12,7 +9,7 @@ public class TestServer {
 
         ServerTunnelConnection transport = new ServerTunnelConnection(new InetSocketAddress(10500), crypto);
 
-        Server server = new Server(transport, new InetSocketAddress(10405), new EventTarget());
+        Server server = new Server(transport, new InetSocketAddress(10405), Tunnel.defaultEventTarget());
 
         new Thread(() -> {
             try {

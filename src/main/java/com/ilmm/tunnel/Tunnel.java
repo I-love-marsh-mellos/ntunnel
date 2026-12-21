@@ -1,5 +1,7 @@
 package com.ilmm.tunnel;
 
+import java.util.Date;
+
 public class Tunnel {
     static final byte NEW_CONN = 1;
     static final byte TCP_DATA = 2;
@@ -41,5 +43,59 @@ public class Tunnel {
             case AUTH -> "AUTH";
             default -> "UNKNOWN(" + type + ")";
         };
+    }
+
+    public static EventTarget defaultEventTarget() {
+        EventTarget target = new EventTarget();
+        target.subscribe(event -> {
+            String l = null;
+            if (event instanceof TunnelEvent.LogMessage e) {
+                l = e.message();
+            }
+            if (event instanceof TunnelEvent.TunnelConnected e) {
+                l = "Tunnel connected: " + e.remoteAddress();
+            }
+            if (event instanceof TunnelEvent.TunnelDisconnected e) {
+                l = "Tunnel disconnected: " + e.reason();
+            }
+            if (event instanceof TunnelEvent.ClientAuthenticated e) {
+                l = e.nonceHex();
+            }
+            if (event instanceof TunnelEvent.AuthFailed e) {
+                l = "Auth FAILED: " + e.reason();
+            }
+            if (event instanceof TunnelEvent.ConnectionOpened e) {
+                l = e.proto() + " #" + e.id() + " opened";
+            }
+            if (event instanceof TunnelEvent.ConnectionClosed e) {
+                l = e.proto() + " #" + e.id() + " closed";
+            }
+            if (event instanceof TunnelEvent.PacketSent e) {
+                l = "-> " + mapType(e.type())
+                        + " id=" + e.id() + " payload=" + e.payloadBytes() + "B wire=" + e.tunnelBytes() + "B";
+            }
+            if (event instanceof TunnelEvent.PacketReceived e) {
+                l = "<- " + mapType(e.type())
+                        + " id=" + e.id() + " payload=" + e.payloadBytes() + "B wire=" + e.tunnelBytes() + "B";
+            }
+            if (event instanceof TunnelEvent.BandwidthTick e) {
+                l = "BW recv " + formatBytes(e.tunnelBPSIn()) + "/s sent " + formatBytes(e.tunnelBPSOut()) + "/s  conns=" + e.conns().size();
+            }
+            if (event instanceof TunnelEvent.PingUpdated e) {
+                l = "Ping RTT=" + e.rttMs() + "ms";
+            }
+            if (event instanceof TunnelEvent.Error e) {
+                l = "ERROR [" + e.context() + "] " + e.message();
+            }
+
+            if (l != null) System.out.println("[" + new Date() + "] " + l);
+        });
+        return target;
+    }
+
+    private static String formatBytes(long bytes) {
+        if (bytes < 1024) return bytes + "B";
+        if (bytes < 1024 * 1024) return String.format("%.1fKB", bytes / 1024.0);
+        return String.format("%.2fMB", bytes / (1024.0 * 1024));
     }
 }
