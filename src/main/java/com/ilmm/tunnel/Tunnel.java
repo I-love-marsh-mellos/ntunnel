@@ -38,6 +38,7 @@ public class Tunnel {
             case PONG -> "PONG";
             case UDP_DATA -> "UDP_DATA";
             case UDP_CLOSE -> "UDP_CLOSE";
+            case AUTH -> "AUTH";
             default -> "UNKNOWN(" + type + ")";
         };
     }

@@ -21,10 +21,7 @@ public class Client {
     private long lastRttMs;
     private long pingSentTs;
 
-    private Socket sock;
-
     private final Map<Integer, Socket> connections = new ConcurrentHashMap<>();
-    private DataOutputStream tunnelOut;
     private final Map<Integer, Queue<byte[]>> pendingData = new ConcurrentHashMap<>();
 
     private DatagramSocket udpSocket;
@@ -59,8 +56,7 @@ public class Client {
                 connections.values().forEach(sock -> {
                     try {
                         sock.close();
-                    } catch (
-                            IOException ignored) {
+                    } catch (IOException ignored) {
                     }
                 });
                 connections.clear();
@@ -119,8 +115,7 @@ public class Client {
                         s.lastSeen = System.currentTimeMillis();
                         try {
                             s.socket.send(new DatagramPacket(data, data.length, s.address, s.port));
-                        } catch (
-                                IOException e) {
+                        } catch (IOException e) {
                             target.error("udp-send-" + id, e.getMessage());
                         }
                     }
@@ -203,48 +198,50 @@ public class Client {
                 DatagramPacket pkt = new DatagramPacket(buf, buf.length);
                 socket.receive(pkt);
                 byte[] data = Arrays.copyOf(pkt.getData(), pkt.getLength());
-                log("UDP reply from local id=" + id + " len=" + data.length);
+                target.logExtra("UDP reply from local id=" + id + " len=" + data.length);
                 sendPacketTunnelServer(UDP_DATA, id, data);
 
                 UdpSession s = udpSessions.get(id);
                 if (s != null) s.lastSeen = System.currentTimeMillis();
             }
         } catch (Exception e) {
-            if (!socket.isClosed()) log("UDP reply read error id=" + id + ": " + e.getMessage());
+            if (!socket.isClosed()) target.logExtra("UDP reply read error id=" + id + ": " + e.getMessage());
         }
     }
 
     private void handleLocal(int id, Socket lc) {
-        System.out.println("Start reading from local id=" + id);
+        target.logExtra("Start reading from local id=" + id);
         try (lc; InputStream in = lc.getInputStream()) {
             byte[] buf = new byte[8192];
             int len;
 
             while ((len = in.read(buf)) != -1) {
-                log("Reading from local id=" + id + " len=" + len);
+                target.logExtra("Reading from local id=" + id + " len=" + len);
                 sendPacketTunnelServer(TCP_DATA, id, Arrays.copyOf(buf, len));
             }
         } catch (Exception e) {
             System.out.println(e.getMessage());
         } finally {
             connections.remove(id);
-            sendPacketTunnelServer(TCP_CLOSE, id, new byte[0]);
-            log("Closed local #" + id);
+            sendPacketTunnelServer(TCP_CLOSE, id, EMPTY_PACKET);
+            target.logExtra("Closed local #" + id);
         }
     }
 
     private synchronized void sendPacketTunnelServer(byte type, int id, byte[] data) {
         try {
-            log("Sending (client -> server) " + mapType(type) + " id=" + id + " len=" + data.length);
+            target.logExtra("Sending (client -> server) " + mapType(type) + " id=" + id + " len=" + data.length);
             transport.sendPacket(type, id, data);
         } catch (Exception e) {
-            log("Send error: " + e.getMessage());
+            target.logExtra("Send error: " + e.getMessage());
         }
     }
 
     public void startUdp() throws Exception {
         udpSocket = new DatagramSocket(0);
-        log("Client UDP listening on " + udpSocket.getLocalPort());
+        shutdown.register(udpSocket);
+
+        target.logExtra("Client UDP listening on " + udpSocket.getLocalPort());
 
         byte[] buf = new byte[1500];
 
@@ -254,7 +251,7 @@ public class Client {
 
                 udpSessions.entrySet().removeIf(e -> {
                     if (now - e.getValue().lastSeen > 60000) {
-                        sendPacketTunnelServer(UDP_CLOSE, e.getKey(), new byte[0]);
+                        sendPacketTunnelServer(UDP_CLOSE, e.getKey(), EMPTY_PACKET);
                         return true;
                     }
                     return false;
@@ -276,7 +273,7 @@ public class Client {
             int id = reverseUdp.computeIfAbsent(key, k -> {
                 int newId = udpCounter.getAndIncrement();
                 udpSessions.put(newId, new UdpSession(addr, portRemote, key));
-                log("New client UDP session id=" + newId);
+                target.logExtra("New client UDP session id=" + newId);
                 return newId;
             });
 
@@ -288,5 +285,9 @@ public class Client {
 
     public void startTcp() {
         this.tcpEnabled = true;
+    }
+
+    public long getLastRttMs() {
+        return lastRttMs;
     }
 }

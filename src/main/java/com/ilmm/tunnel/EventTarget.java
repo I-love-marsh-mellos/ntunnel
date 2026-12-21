@@ -27,6 +27,10 @@ public class EventTarget {
         emit(new TunnelEvent.LogMessage(msg));
     }
 
+    public void logExtra(String msg) {
+        emit(new TunnelEvent.ExtraLogMessage(msg));
+    }
+
     void error(String ctx, String msg) {
         emit(new TunnelEvent.Error(ctx, msg));
     }

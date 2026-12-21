@@ -3,12 +3,13 @@ package com.ilmm.tunnel;
 
 import java.util.Map;
 
-sealed public interface TunnelEvent permits TunnelEvent.LogMessage, TunnelEvent.TunnelConnected,
+sealed public interface TunnelEvent permits TunnelEvent.LogMessage, TunnelEvent.ExtraLogMessage, TunnelEvent.TunnelConnected,
         TunnelEvent.TunnelDisconnected, TunnelEvent.ClientAuthenticated, TunnelEvent.AuthFailed,
         TunnelEvent.ConnectionOpened, TunnelEvent.ConnectionClosed, TunnelEvent.PacketSent,
         TunnelEvent.PacketReceived,TunnelEvent.BandwidthTick, TunnelEvent.PingUpdated, TunnelEvent.Error {
 
     record LogMessage(String message) implements TunnelEvent {}
+    record ExtraLogMessage(String message) implements TunnelEvent {}
     record TunnelConnected(String remoteAddress) implements TunnelEvent {}
     record TunnelDisconnected(String reason) implements TunnelEvent {}
     record ClientAuthenticated(String nonceHex) implements TunnelEvent {}
