@@ -1,5 +1,6 @@
 package com.ilmm.tunnel;
 
+import java.net.InetSocketAddress;
 import java.util.Date;
 
 public class Tunnel {
@@ -15,10 +16,104 @@ public class Tunnel {
 
     static final byte[] EMPTY_PACKET = new byte[0];
 
-    public static void main(String[] a) {
+    public static void main(String[] a) throws Exception {
         ArgParser args = new ArgParser(a);
 
-        String type = args.getFlag("type"); // client or server
+        String mode = args.getFlag("mode");
+        String type = args.getFlag("type", "tcp");
+
+        if (mode == null) {
+            System.out.println("""
+                    --type={tcp|udp|tcp+udp}
+                    --mode={server|client}
+                    --key=encryption_key
+                                                            
+                    Server flags:
+                        --comm=<bind_ip>:<bind_port>      tunnel control channel
+                        --forward=<bind_ip>:<bind_port>   port exposed to the internet
+                                                                                                                            
+                    Client flags:
+                        --host=<host_ip>:<host_port>      tunnel server address
+                        --local=<target_ip>:<target_port> local service to forward
+                    """);
+            return;
+        }
+
+        // Default subscriber: structured stdout logging
+        EventTarget target = new EventTarget();
+        target.subscribe(event -> {
+            String l = null;
+
+            if (event instanceof TunnelEvent.PacketSent e) {
+                l = "-> " + mapType(e.type())
+                        + " id=" + e.id() + " payload=" + e.payloadBytes() + "B wire=" + e.tunnelBytes() + "B";
+            }
+            if (event instanceof TunnelEvent.PacketReceived e) {
+                l = "<- " + mapType(e.type())
+                        + " id=" + e.id() + " payload=" + e.payloadBytes() + "B wire=" + e.tunnelBytes() + "B";
+            }
+            if (event instanceof TunnelEvent.BandwidthTick e) {
+                l = "BW h" + formatBytes(e.tunnelBPSIn())
+                        + "/s f" + formatBytes(e.tunnelBPSOut()) + "/s  conns=" + e.conns().size();
+            }
+            if (event instanceof TunnelEvent.PingUpdated e) {
+                l = "Ping RTT=" + e.rttMs() + "ms";
+            }
+            if (event instanceof TunnelEvent.Error e) {
+                l = "ERROR [" + e.context() + "] " + e.message();
+            }
+            System.out.println("[" + new Date() + l);
+        });
+
+        String key = args.getFlag("key");
+
+        if (mode.equalsIgnoreCase("server")) {
+            if (!args.hasFlag("forward") || !args.hasFlag("comm")) {
+                System.err.println("server requires --forward and --comm");
+                return;
+            }
+            InetSocketAddress forwardAdr = parseAddress(args.getFlag("forward"), true);
+            InetSocketAddress commAdr = parseAddress(args.getFlag("comm"), true);
+
+            Crypto crypto = null;
+            if (key != null) crypto = new Crypto(key);
+            Server server = new Server(new ServerTunnelConnection(commAdr, crypto), forwardAdr, target);
+
+            if (type.contains("tcp")) {
+                server.startTcp();
+            }
+            if (type.contains("udp")) {
+                server.startUdp();
+            }
+        } else if (mode.equalsIgnoreCase("client")) {
+            if (!args.hasFlag("host") || !args.hasFlag("local")) {
+                System.err.println("client requires --host and --local");
+                return;
+            }
+
+            InetSocketAddress hostAdr = parseAddress(args.getFlag("host"), false);
+            InetSocketAddress localAdr = parseAddress(args.getFlag("local"), false);
+
+            Crypto crypto = null;
+            if (key != null) crypto = new Crypto(key);
+            Client client = new Client(new ClientTunnelConnection(hostAdr, crypto), localAdr, target);
+            if (type.contains("tcp")) client.startTcp();
+            if (type.contains("udp")) client.startUdp();
+        } else {
+            System.out.println("Unknown mode '" + mode + "'");
+        }
+    }
+
+    private static InetSocketAddress parseAddress(String input, boolean allowPortOnly) {
+        if (input == null) throw new IllegalArgumentException("null address");
+        if (!input.contains(":")) {
+            if (!allowPortOnly) throw new IllegalArgumentException("Invalid format: '" + input + "'");
+            return new InetSocketAddress(Integer.parseInt(input));
+        }
+        int idx = input.lastIndexOf(':');
+        String host = input.substring(0, idx);
+        int port = Integer.parseInt(input.substring(idx + 1));
+        return host.isEmpty() ? new InetSocketAddress(port) : new InetSocketAddress(host, port);
     }
 
     public static void sleep(int i) {

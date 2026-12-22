@@ -129,14 +129,20 @@ public class Server {
         shutdown.register(server);
         target.logExtra("TCP forward port listening on " + forward.getHostString() + ":" + forward.getPort());
 
-        while (shutdown.isRunning()) {
-            Socket client = server.accept();
+        shutdown.start("tcp", () -> {
+            try {
+                while (shutdown.isRunning()) {
+                    Socket client = server.accept();
 
-            int id = connCounter.getAndIncrement();
-            connections.put(id, client);
+                    int id = connCounter.getAndIncrement();
+                    connections.put(id, client);
 
-            shutdown.start("client-" + id, () -> handleClient(id, client));
-        }
+                    shutdown.start("client-" + id, () -> handleClient(id, client));
+                }
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
     }
 
     private void handleClient(int id, Socket client) {
