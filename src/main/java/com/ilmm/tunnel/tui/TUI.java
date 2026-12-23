@@ -9,15 +9,9 @@ import com.googlecode.lanterna.input.KeyType;
 import com.googlecode.lanterna.screen.Screen;
 import com.googlecode.lanterna.terminal.DefaultTerminalFactory;
 import com.ilmm.tunnel.TunnelEvent;
-import com.ilmm.tunnel.tui.BrailleUtil;
-import com.ilmm.tunnel.tui.Status;
-import org.w3c.dom.Text;
 
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Locale;
+import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 
 import static com.ilmm.tunnel.TunnelEvent.Protocol.TCP;
@@ -83,8 +77,8 @@ public class TUI {
         Status status = Status.CONNECTED;
         double pingMs = 14.2;
         double avgPingMs = 15.8;
-        final double[] rxSeries = new double[48];
-        final double[] txSeries = new double[48];
+        double[] rxSeries = new double[64];
+        double[] txSeries = new double[64];
         final List<ConnectionMetric> connections = new ArrayList<>();
 
         TunnelTelemetry() {
@@ -149,6 +143,20 @@ public class TUI {
                 sum += c.bpsOut;
             }
             return sum;
+        }
+
+        void resizeBandwidthHistory(int size) {
+            rxSeries = resizeRightAligned(rxSeries, size);
+            txSeries = resizeRightAligned(txSeries, size);
+        }
+
+        private double[] resizeRightAligned(double[] original, int newSize) {
+            double[] resized = new double[newSize];
+            int copyLength = Math.min(original.length, newSize);
+            int srcPos = original.length - copyLength;
+            int destPos = newSize - copyLength;
+            System.arraycopy(original, srcPos, resized, destPos, copyLength);
+            return resized;
         }
 
         // fake data for testing
@@ -227,12 +235,13 @@ public class TUI {
             }
 
             TerminalSize newSize = screen.doResizeIfNecessary();
-            if (newSize != null) {
+            if (newSize != null) {;
+                telemetry.resizeBandwidthHistory(newSize.getColumns());
                 changed = true;
             }
 
             long now = System.currentTimeMillis();
-            if (now - lastTick >= 500) {
+            if (now - lastTick >= 100) {
                 telemetry.tickSimulation();
                 lastTick = now;
                 changed = true;
@@ -303,13 +312,13 @@ public class TUI {
         }
 
         // RX and TX sections
-        int innerWidth = width - 4;
+        int innerWidth = width - 2;
         int halfWidth = innerWidth / 2;
         double totalIn = telemetry.totalBpsIn();
         double totalOut = telemetry.totalBpsOut();
 
         drawThroughputSection(tg, 2, 1, halfWidth - 1, "receive", totalIn, telemetry.rxSeries, TextColor.ANSI.CYAN);
-        drawThroughputSection(tg, 2 + halfWidth + 1, 1, innerWidth - halfWidth - 1, "transmit", totalOut, telemetry.txSeries, TextColor.ANSI.MAGENTA);
+        drawThroughputSection(tg, 2 + halfWidth, 1, innerWidth - halfWidth - 1, "transmit", totalOut, telemetry.txSeries, TextColor.ANSI.MAGENTA);
 
         // Filter and sort connections
         List<ConnectionMetric> filtered = new ArrayList<>();
@@ -327,7 +336,7 @@ public class TUI {
         scrollOffset = Math.min(scrollOffset, maxScroll);
 
         // Divider label + controls
-        String connHeader = String.format(Locale.US, " Connections [%d active: %d TCP ·· %d UDP] ", telemetry.connections.size(), tcpCount, udpCount);
+        String connHeader = String.format(Locale.US, " Connections [%d active: %d TCP · %d UDP] ", telemetry.connections.size(), tcpCount, udpCount);
         tg.putString(2, dividerRow, connHeader);
 
         String filterSort = String.format(Locale.US, " filter: [%s] ─ sort: [%s] ", filter.label, sortMode.label);
@@ -394,8 +403,8 @@ public class TUI {
 
         String rateLabel = formatBps(currentBps);
         int graphStartX = x + rateLabel.length() + 1;
-        int graphWidth = Math.max(4, width - rateLabel.length() - 1);
-        int graphHeight = 2;
+        int graphWidth = width - rateLabel.length() - 1;
+        int graphHeight = 3;
 
         double maxVal = 1.0;
         for (double v : series) {
