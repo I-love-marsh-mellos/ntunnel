@@ -12,8 +12,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import static com.ilmm.tunnel.Tunnel.AUTH;
-import static com.ilmm.tunnel.Tunnel.sleep;
+import static com.ilmm.tunnel.Tunnel.*;
 
 public class ServerTunnelConnection extends TunnelDataChannel implements AutoCloseable {
     private final ServerSocket serverSocket;
@@ -44,12 +43,9 @@ public class ServerTunnelConnection extends TunnelDataChannel implements AutoClo
                 o.writeInt(wire.length);
                 o.write(wire);
                 o.flush();
-                if (metrics != null)
-                    metrics.recordTunnelOut(id, wire.length, data.length);
-                if (target != null)
-                    target.emit(new TunnelEvent.PacketSent(type, id, data.length, wire.length));
-            } catch (Exception ignored) {
-            }
+                if (metrics != null) metrics.recordTunnelOut(id, wire.length, data.length);
+                if (target != null) target.emit(new TunnelEvent.PacketSent(type, id, data.length, wire.length));
+            } catch (Exception ignored) {}
         });
 
         nonceCleanup = new Thread(this::nonceCleanupLoop, "nonce-cleanup");
@@ -76,15 +72,13 @@ public class ServerTunnelConnection extends TunnelDataChannel implements AutoClo
                 if (old != null) {
                     try {
                         old.close();
-                    } catch (IOException ignored) {
-                    }
+                    } catch (IOException ignored) {}
                 }
                 sock = incoming;
                 out = new DataOutputStream(incoming.getOutputStream());
 
                 if (listener != null) listener.opened(incoming.getRemoteSocketAddress().toString());
                 readLoop(incoming);
-
             } catch (IOException e) {
                 if (!running) break;
             }
@@ -93,19 +87,24 @@ public class ServerTunnelConnection extends TunnelDataChannel implements AutoClo
         closeQuietly();
     }
 
-    private boolean authenticate(Socket s) {
+    private boolean authenticate(Socket s) throws IOException {
         if (crypto == null) return true;
+
+        DataOutputStream out = new DataOutputStream(s.getOutputStream());
 
         AtomicBoolean timedOut = new AtomicBoolean(true);
         Thread watchdog = new Thread(() -> {
             sleep(5000);
             if (timedOut.get()) {
-                if (target != null)
-                    target.emit(new TunnelEvent.AuthFailed("auth timeout"));
+                if (target != null) target.emit(new TunnelEvent.AuthFailed("auth timeout"));
+
                 try {
+                    out.writeByte(AUTH_FAIL);
+                    out.writeInt(-1);
+                    out.writeInt(0);
+                    out.flush();
                     s.close();
-                } catch (IOException ignored) {
-                }
+                } catch (IOException ignored) {}
             }
         });
         watchdog.setDaemon(true);
@@ -115,8 +114,11 @@ public class ServerTunnelConnection extends TunnelDataChannel implements AutoClo
             DataInputStream in = new DataInputStream(s.getInputStream());
             byte msgType = in.readByte();
             if (msgType != AUTH) {
-                if (target != null)
-                    target.emit(new TunnelEvent.AuthFailed("unexpected type " + msgType));
+                if (target != null) target.emit(new TunnelEvent.AuthFailed("unexpected type " + msgType));
+                out.writeByte(AUTH_FAIL);
+                out.writeInt(-1);
+                out.writeInt(0);
+                out.flush();
                 s.close();
                 return false;
             }
@@ -125,21 +127,24 @@ public class ServerTunnelConnection extends TunnelDataChannel implements AutoClo
 
             byte[] nonce = crypto.verifyAuthToken(token);
             String nonceHex = HexFormat.of().formatHex(nonce);
-            if (!seenNonces.add(nonceHex))
-                throw new SecurityException("Replayed nonce: " + nonceHex);
+            if (!seenNonces.add(nonceHex)) throw new SecurityException("Replayed nonce: " + nonceHex);
 
             timedOut.set(false);
-            if (target != null)
-                target.emit(new TunnelEvent.ClientAuthenticated(nonceHex));
+            if (target != null) target.emit(new TunnelEvent.ClientAuthenticated(nonceHex));
+            out.writeByte(AUTH_OK);
+            out.writeInt(-1);
+            out.writeInt(0);
+            out.flush();
             return true;
-
         } catch (Exception e) {
-            if (target != null)
-                target.emit(new TunnelEvent.AuthFailed(e.getMessage()));
+            if (target != null) target.emit(new TunnelEvent.AuthFailed(e.getMessage()));
             try {
+                out.writeByte(AUTH_FAIL);
+                out.writeInt(-1);
+                out.writeInt(0);
+                out.flush();
                 s.close();
-            } catch (IOException ignored) {
-            }
+            } catch (IOException ignored) {}
             return false;
         }
     }
@@ -153,8 +158,7 @@ public class ServerTunnelConnection extends TunnelDataChannel implements AutoClo
                 int len = in.readInt();
                 byte[] data = in.readNBytes(len);
 
-                if (metrics != null)
-                    metrics.recordTunnelIn(id, len, len);
+                if (metrics != null) metrics.recordTunnelIn(id, len, len);
 
                 int payloadLen = len;
                 if (crypto != null && data.length > 0) {
@@ -162,15 +166,13 @@ public class ServerTunnelConnection extends TunnelDataChannel implements AutoClo
                     payloadLen = data.length;
                 }
 
-                if (target != null)
-                    target.emit(new TunnelEvent.PacketReceived(type, id, payloadLen, len));
+                if (target != null) target.emit(new TunnelEvent.PacketReceived(type, id, payloadLen, len));
                 receivePacket(type, id, data);
             }
         } catch (IOException e) {
             if (listener != null) listener.closed(e.getMessage());
         } catch (Exception e) {
-            if (target != null)
-                target.emit(new TunnelEvent.Error("tunnel-read", e.getMessage()));
+            if (target != null) target.emit(new TunnelEvent.Error("tunnel-read", e.getMessage()));
         } finally {
             out = null;
             sock = null;
@@ -191,8 +193,7 @@ public class ServerTunnelConnection extends TunnelDataChannel implements AutoClo
 
         try {
             serverSocket.close();
-        } catch (IOException ignored) {
-        }
+        } catch (IOException ignored) {}
     }
 
     private void closeQuietly() {
@@ -200,8 +201,7 @@ public class ServerTunnelConnection extends TunnelDataChannel implements AutoClo
             if (sock != null) sock.close();
             if (out != null) out.close();
             serverSocket.close();
-        } catch (IOException ignored) {
-        }
+        } catch (IOException ignored) {}
     }
 
     public void setListener(TunnelConnectionListener listener) {

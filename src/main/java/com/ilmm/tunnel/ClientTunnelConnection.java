@@ -7,8 +7,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 
-import static com.ilmm.tunnel.Tunnel.AUTH;
-import static com.ilmm.tunnel.Tunnel.sleep;
+import static com.ilmm.tunnel.Tunnel.*;
 
 public class ClientTunnelConnection extends TunnelDataChannel implements AutoCloseable {
     private final InetAddress address;

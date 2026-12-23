@@ -59,8 +59,7 @@ public class Client {
                 connections.values().forEach(sock -> {
                     try {
                         sock.close();
-                    } catch (IOException ignored) {
-                    }
+                    } catch (IOException ignored) {}
                 });
                 connections.clear();
                 pendingData.clear();
@@ -68,6 +67,16 @@ public class Client {
         });
 
         transport.onReceivePacket((type, id, data) -> {
+            if (type == AUTH_OK) {
+                System.out.println("Auth OK");
+                return;
+            }
+
+            if (type == AUTH_FAIL) {
+                System.out.println("Tunnel Server refused connection: auth fail");
+                return;
+            }
+
             if (type == PONG) {
                 if (pingSentTs > 0) {
                     lastRttMs = System.currentTimeMillis() - pingSentTs;
@@ -103,8 +112,7 @@ public class Client {
                             flushPendingToLocal(id, lc);
                         try {
                             lc.shutdownOutput();
-                        } catch (IOException ignored) {
-                        }
+                        } catch (IOException ignored) {}
                     } else {
                         pendingData.remove(id);
                         metrics.removeConn(id);

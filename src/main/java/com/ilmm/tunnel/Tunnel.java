@@ -14,6 +14,8 @@ public class Tunnel {
     static final byte UDP_CLOSE = 8;
 
     static final byte AUTH = 16;
+    static final byte AUTH_OK = 17;
+    static final byte AUTH_FAIL = 18;
 
     static final byte[] EMPTY_PACKET = new byte[0];
 
@@ -137,6 +139,8 @@ public class Tunnel {
             case UDP_DATA -> "UDP_DATA";
             case UDP_CLOSE -> "UDP_CLOSE";
             case AUTH -> "AUTH";
+            case AUTH_OK -> "AUTH_OK";
+            case AUTH_FAIL -> "AUTH_FAIL";
             default -> "UNKNOWN(" + type + ")";
         };
     }
