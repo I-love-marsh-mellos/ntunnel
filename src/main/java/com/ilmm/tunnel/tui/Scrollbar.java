@@ -76,5 +76,8 @@ public class Scrollbar {
                 tg.setCharacter(col, trackStart + i, EIGHTHS[8 - filled]);
             }
         }
+
+        tg.setBackgroundColor(trackColor);
+        tg.setForegroundColor(thumbColor);
     }
 }
