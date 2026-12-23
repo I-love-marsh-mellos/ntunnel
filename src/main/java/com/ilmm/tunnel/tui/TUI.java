@@ -327,7 +327,7 @@ public class TUI {
         scrollOffset = Math.min(scrollOffset, maxScroll);
 
         // Divider label + controls
-        String connHeader = String.format(Locale.US, " Connections [%d active: %d TCP · %d UDP] ", telemetry.connections.size(), tcpCount, udpCount);
+        String connHeader = String.format(Locale.US, " Connections [%d active: %d TCP ·· %d UDP] ", telemetry.connections.size(), tcpCount, udpCount);
         tg.putString(2, dividerRow, connHeader);
 
         String filterSort = String.format(Locale.US, " filter: [%s] ─ sort: [%s] ", filter.label, sortMode.label);
