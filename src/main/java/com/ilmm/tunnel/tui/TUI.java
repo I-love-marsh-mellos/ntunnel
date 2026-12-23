@@ -11,6 +11,7 @@ import com.googlecode.lanterna.terminal.DefaultTerminalFactory;
 import com.ilmm.tunnel.TunnelEvent;
 import com.ilmm.tunnel.tui.BrailleUtil;
 import com.ilmm.tunnel.tui.Status;
+import org.w3c.dom.Text;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -96,6 +97,31 @@ public class TUI {
             connections.add(new ConnectionMetric(TCP, "198.51.100.90:51109", 95, 180_000, 90_000));
             connections.add(new ConnectionMetric(UDP, "203.0.113.55:44123", 24, 540_000, 210_000));
             connections.add(new ConnectionMetric(TCP, "192.0.2.88:39201", 620, 75_000, 40_000));
+            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
+            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
+            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
+            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
+            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
+            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
+            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
+            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
+            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
+            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
+            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
+            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
+            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
+            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
+            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
+            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
+            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
+            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
+            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
+            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
+            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
+            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
+            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
+            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
+            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
             connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
             connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
             connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
@@ -346,14 +372,13 @@ public class TUI {
         }
 
         // scrollbar inside the connections panel
-        drawScrollbar(tg, width - 2, listStartRow - 1, visibleRows, filtered.size(), scrollOffset);
+        Scrollbar.drawScrollbar(tg, width - 2, listStartRow - 1, visibleRows, filtered.size(), scrollOffset, TextColor.ANSI.WHITE, TextColor.ANSI.BLACK);
 
         // Bottom border
         String controls = "[1] All  [2] TCP  [3] UDP  [s] Sort";
         tg.putString(2, bottomBorderRow, " " + controls + " ");
 
-        String totalSummary = String.format(Locale.US, " Total: ↓ %s ↑ %s ",
-                formatBps(totalIn), formatBps(totalOut));
+        String totalSummary = String.format(Locale.US, " Total: ↓ %s ↑ %s ", formatBps(totalIn), formatBps(totalOut));
         int totalCol = width - 2 - totalSummary.length();
         int minTotalCol = 2 + controls.length() + 3;
         if (totalCol >= minTotalCol) {
@@ -408,64 +433,6 @@ public class TUI {
             out[i] = BrailleUtil.getBraille((int) (ratio * 3) + 1, (int) (ratio * 3) + 1);
         }
         return new String(out);
-    }
-
-    private static void drawScrollbar(TextGraphics tg, int col, int startRow, int height, int totalItems, int offset) {
-        if (height < 0) return;
-
-        int totalRows = height + 1;
-
-        if (totalItems <= totalRows) {
-            for (int i = 0; i < totalRows; i++) {
-                tg.setCharacter(col, startRow + i, '█');
-            }
-            return;
-        }
-
-        if (totalRows < 3) {
-            tg.setCharacter(col, startRow, '↑');
-            if (totalRows == 2) {
-                tg.setCharacter(col, startRow + 1, '↓');
-            }
-            return;
-        }
-
-        tg.setCharacter(col, startRow, '↑');
-        tg.setCharacter(col, startRow + height, '↓');
-
-        int trackStart = startRow + 1;
-        int trackHeight = totalRows - 2;
-        int subRows = trackHeight * 2;
-
-        int thumbSize = Math.max(1, (int) Math.round((double) subRows * totalRows / totalItems));
-        thumbSize = Math.min(subRows, thumbSize);
-
-        int maxThumbTop = subRows - thumbSize;
-        int maxOffset = Math.max(1, totalItems - totalRows);
-        int clampedOffset = Math.max(0, Math.min(offset, maxOffset));
-        int thumbTop = (int) Math.round((double) clampedOffset * maxThumbTop / maxOffset);
-        int thumbBottom = thumbTop + thumbSize;
-
-        for (int i = 0; i < trackHeight; i++) {
-            int topSub = i * 2;
-            int botSub = topSub + 1;
-
-            boolean topFilled = topSub >= thumbTop && topSub < thumbBottom;
-            boolean botFilled = botSub >= thumbTop && botSub < thumbBottom;
-
-            char ch;
-            if (topFilled && botFilled) {
-                ch = '█';
-            } else if (topFilled) {
-                ch = '▀';
-            } else if (botFilled) {
-                ch = '▄';
-            } else {
-                ch = ' ';
-            }
-
-            tg.setCharacter(col, trackStart + i, ch);
-        }
     }
 
     private static Comparator<ConnectionMetric> getComparator(SortMode mode) {

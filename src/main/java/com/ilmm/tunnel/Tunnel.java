@@ -1,5 +1,7 @@
 package com.ilmm.tunnel;
 
+import com.ilmm.tunnel.tui.TUI;
+
 import java.net.InetSocketAddress;
 import java.util.Date;
 
@@ -21,6 +23,11 @@ public class Tunnel {
 
     public static void main(String[] a) throws Exception {
         ArgParser args = new ArgParser(a);
+
+        if (args.hasFlag("tui-test")) {
+            TUI.main(a);
+            return;
+        }
 
         String mode = args.getFlag("mode");
         String type = args.getFlag("type", "tcp");
