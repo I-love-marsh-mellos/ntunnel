@@ -4,6 +4,8 @@ import com.googlecode.lanterna.Symbols;
 import com.googlecode.lanterna.TerminalSize;
 import com.googlecode.lanterna.TextColor;
 import com.googlecode.lanterna.graphics.TextGraphics;
+import com.googlecode.lanterna.input.KeyStroke;
+import com.googlecode.lanterna.input.KeyType;
 import com.googlecode.lanterna.screen.Screen;
 import com.googlecode.lanterna.terminal.DefaultTerminalFactory;
 import com.ilmm.tunnel.TunnelEvent;
@@ -21,6 +23,20 @@ import static com.ilmm.tunnel.TunnelEvent.Protocol.TCP;
 import static com.ilmm.tunnel.TunnelEvent.Protocol.UDP;
 
 public class TUI {
+    private enum SortMode {
+        BPS("bps"),
+        IN("in"),
+        OUT("out"),
+        REMOTE("remote"),
+        AGE("age");
+
+        final String label;
+
+        SortMode(String label) {
+            this.label = label;
+        }
+    }
+
     private static final class ConnectionMetric {
         final TunnelEvent.Protocol proto;
         final String remoteAddress;
@@ -138,6 +154,8 @@ public class TUI {
         }
     }
 
+    private static ProtocolFilter filter = ProtocolFilter.ALL;
+    private static SortMode sortMode = SortMode.BPS;
     private static int scrollOffset = 0;
 
     public static void main(String[] args) throws Exception {
@@ -151,7 +169,36 @@ public class TUI {
         render(screen, telemetry);
 
         while (true) {
+            KeyStroke key = screen.pollInput();
             boolean changed = false;
+
+            if (key != null) {
+                if (key.getKeyType() == KeyType.Character && key.getCharacter() != null) {
+                    char ch = Character.toLowerCase(key.getCharacter());
+                    if (ch == '1') {
+                        filter = ProtocolFilter.ALL;
+                        scrollOffset = 0;
+                        changed = true;
+                    } else if (ch == '2') {
+                        filter = ProtocolFilter.TCP;
+                        scrollOffset = 0;
+                        changed = true;
+                    } else if (ch == '3') {
+                        filter = ProtocolFilter.UDP;
+                        scrollOffset = 0;
+                        changed = true;
+                    } else if (ch == 's') {
+                        sortMode = nextSort(sortMode);
+                        changed = true;
+                    }
+                } else if (key.getKeyType() == KeyType.ArrowDown) {
+                    scrollOffset++;
+                    changed = true;
+                } else if (key.getKeyType() == KeyType.ArrowUp) {
+                    scrollOffset = Math.max(0, scrollOffset - 1);
+                    changed = true;
+                }
+            }
 
             TerminalSize newSize = screen.doResizeIfNecessary();
             if (newSize != null) {
@@ -159,7 +206,7 @@ public class TUI {
             }
 
             long now = System.currentTimeMillis();
-            if (now - lastTick >= 1000) {
+            if (now - lastTick >= 500) {
                 telemetry.tickSimulation();
                 lastTick = now;
                 changed = true;
@@ -173,6 +220,11 @@ public class TUI {
         }
     }
 
+    private static SortMode nextSort(SortMode current) {
+        SortMode[] values = SortMode.values();
+        return values[(current.ordinal() + 1) % values.length];
+    }
+
     private static void render(Screen screen, TunnelTelemetry telemetry) throws IOException {
         screen.clear();
         TextGraphics tg = screen.newTextGraphics();
@@ -180,9 +232,9 @@ public class TUI {
         int width = size.getColumns();
         int height = size.getRows();
 
-        if (width < 40 || height < 10) {
-            // TODO: center message
-            tg.putString(0, 0, "Terminal too small");
+        if (width < 50 || height < 10) {
+            String tooSmall = "Terminal too small";
+            tg.putString(width / 2 - tooSmall.length() / 2, height / 2, tooSmall);
             screen.refresh();
             return;
         }
@@ -243,7 +295,7 @@ public class TUI {
             filtered.add(c);
         }
 
-        filtered.sort(Comparator.comparingLong((ConnectionMetric c) -> c.ageSeconds).reversed());
+        filtered.sort(getComparator(sortMode));
 
         int maxScroll = Math.max(0, filtered.size() - visibleRows);
         scrollOffset = Math.min(scrollOffset, maxScroll);
@@ -252,13 +304,13 @@ public class TUI {
         String connHeader = String.format(Locale.US, " Connections [%d active: %d TCP · %d UDP] ", telemetry.connections.size(), tcpCount, udpCount);
         tg.putString(2, dividerRow, connHeader);
 
-        String filterSort = String.format(Locale.US, " filter: [%s] ─ sort: [%s] ", "TCP", "age");
+        String filterSort = String.format(Locale.US, " filter: [%s] ─ sort: [%s] ", filter.label, sortMode.label);
         int fsCol = width - 2 - filterSort.length();
         if (fsCol > 2 + connHeader.length()) {
             tg.putString(fsCol, dividerRow, filterSort);
         }
 
-        // Connection column header (no header or percentage on the 4-char mini graph)
+        // Connection column header
         String cols = String.format(Locale.US, "%-6s %-21s %-11s %-11s %-4s   %-10s",
                 "Protocol", "Remote Address", "BPS In", "BPS Out", "", "Age");
         tg.putString(2, headerRow, truncate(cols, width - 5));
@@ -396,6 +448,16 @@ public class TUI {
             boolean inThumb = i >= thumbTop && i < thumbTop + thumbSize;
             tg.setCharacter(col, trackStart + i, inThumb ? Symbols.BLOCK_SOLID : ' ');
         }
+    }
+
+    private static Comparator<ConnectionMetric> getComparator(SortMode mode) {
+        return switch (mode) {
+            case BPS -> Comparator.comparingDouble((ConnectionMetric c) -> c.bpsIn + c.bpsOut).reversed();
+            case IN -> Comparator.comparingDouble((ConnectionMetric c) -> c.bpsIn).reversed();
+            case OUT -> Comparator.comparingDouble((ConnectionMetric c) -> c.bpsOut).reversed();
+            case REMOTE -> Comparator.comparing(c -> c.remoteAddress);
+            case AGE -> Comparator.comparingLong((ConnectionMetric c) -> c.ageSeconds).reversed();
+        };
     }
 
     private static String formatBps(double bps) {
