@@ -79,9 +79,10 @@ public class Client {
             if (id < 0) return;
 
             switch (type) {
-                case NEW_CONN -> {
+                case NEW_TCP -> {
                     if (tcpEnabled) {
-                        shutdown.start("local-" + id, () -> connectLocal(id));
+                        String remoteAddress = new String(data);
+                        shutdown.start("local-" + id, () -> connectLocal(id, remoteAddress));
                     } else {
                         target.log("Rejected TCP #" + id + " (TCP disabled)");
                         sendPacketTunnelServer(TCP_CLOSE, id, EMPTY_PACKET);
@@ -111,8 +112,12 @@ public class Client {
                     }
                 }
 
+                case NEW_UDP -> {
+                    String remoteAddress = new String(data);
+                    udpSessions.put(id, createUdpSession(id, remoteAddress));
+                }
+
                 case UDP_DATA -> {
-                    udpSessions.computeIfAbsent(id, k -> createUdpSession(id));
                     UdpSession s = udpSessions.get(id);
                     if (s != null) {
                         s.lastSeen = System.currentTimeMillis();
@@ -151,13 +156,13 @@ public class Client {
         }
     }
 
-    private void connectLocal(int id) {
+    private void connectLocal(int id, String remoteAddress) {
         try {
             Socket lc = new Socket(local.getAddress(), local.getPort());
             lc.setTcpNoDelay(true);
             connections.put(id, lc);
             metrics.registerConn(id, TunnelEvent.Protocol.TCP);
-            target.emit(new TunnelEvent.ConnectionOpened(id, TunnelEvent.Protocol.TCP));
+            target.emit(new TunnelEvent.ConnectionOpened(id, TunnelEvent.Protocol.TCP, remoteAddress));
 
             // Drain any data that arrived before the socket was ready.
             flushPendingToLocal(id, lc);
@@ -179,13 +184,13 @@ public class Client {
         }
     }
 
-    private UdpSession createUdpSession(int id) {
+    private UdpSession createUdpSession(int id, String remoteAddress) {
         try {
             DatagramSocket s = new DatagramSocket(0);
             UdpSession session = new UdpSession(InetAddress.getByName(local.getHostName()), local.getPort(), local + ":" + id);
             session.socket = s;
             metrics.registerConn(id, TunnelEvent.Protocol.UDP);
-            target.emit(new TunnelEvent.ConnectionOpened(id, TunnelEvent.Protocol.UDP));
+            target.emit(new TunnelEvent.ConnectionOpened(id, TunnelEvent.Protocol.UDP, remoteAddress));
             shutdown.start("udp-reply-" + id, () -> readUdpReplies(id, s));
             return session;
         } catch (Exception e) {

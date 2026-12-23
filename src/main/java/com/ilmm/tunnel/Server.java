@@ -3,6 +3,7 @@ package com.ilmm.tunnel;
 import java.io.*;
 import java.net.*;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -151,7 +152,7 @@ public class Server {
 
         target.logExtra("New connection #" + id);
 
-        sendPacketTunnelClient(NEW_CONN, id, EMPTY_PACKET);
+        sendPacketTunnelClient(NEW_TCP, id, client.getRemoteSocketAddress().toString().getBytes(StandardCharsets.UTF_8));
 
         try (client; InputStream in = client.getInputStream()) {
             byte[] buf = new byte[8192];
@@ -206,6 +207,7 @@ public class Server {
                 int newId = udpCounter.getAndIncrement();
                 udpSessions.put(newId, new UdpSession(addr, portRemote, key));
                 target.logExtra("New UDP session id=" + newId + " " + key);
+                sendPacketTunnelClient(NEW_UDP, newId, packet.getAddress().toString().getBytes(StandardCharsets.UTF_8));
                 return newId;
             });
 

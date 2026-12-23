@@ -4,13 +4,14 @@ import java.net.InetSocketAddress;
 import java.util.Date;
 
 public class Tunnel {
-    static final byte NEW_CONN = 1;
+    static final byte NEW_TCP = 1;
     static final byte TCP_DATA = 2;
     static final byte TCP_CLOSE = 3;
     static final byte PING = 4;
     static final byte PONG = 5;
-    static final byte UDP_DATA = 6;
-    static final byte UDP_CLOSE = 7;
+    static final byte NEW_UDP = 6;
+    static final byte UDP_DATA = 7;
+    static final byte UDP_CLOSE = 8;
 
     static final byte AUTH = 16;
 
@@ -128,7 +129,7 @@ public class Tunnel {
 
     public static String mapType(byte type) {
         return switch (type) {
-            case NEW_CONN -> "NEW_CONN";
+            case NEW_TCP -> "NEW_CONN";
             case TCP_DATA -> "TCP_DATA";
             case TCP_CLOSE -> "TCP_CLOSE";
             case PING -> "PING";

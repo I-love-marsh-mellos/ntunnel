@@ -14,7 +14,7 @@ sealed public interface TunnelEvent permits TunnelEvent.LogMessage, TunnelEvent.
     record TunnelDisconnected(String reason) implements TunnelEvent {}
     record ClientAuthenticated(String nonceHex) implements TunnelEvent {}
     record AuthFailed(String reason) implements TunnelEvent {}
-    record ConnectionOpened(int id, Protocol proto) implements TunnelEvent {}
+    record ConnectionOpened(int id, Protocol proto, String address) implements TunnelEvent {}
     record ConnectionClosed(int id, Protocol proto) implements TunnelEvent {}
     record PacketSent(byte type, int id, int payloadBytes, int tunnelBytes) implements TunnelEvent {}
     record PacketReceived(byte type, int id, int payloadBytes, int tunnelBytes) implements TunnelEvent {}
