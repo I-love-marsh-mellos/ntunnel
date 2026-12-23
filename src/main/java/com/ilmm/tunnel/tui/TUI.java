@@ -417,36 +417,54 @@ public class TUI {
 
         if (totalItems <= totalRows) {
             for (int i = 0; i < totalRows; i++) {
-                tg.setCharacter(col, startRow + i, Symbols.BLOCK_SOLID);
+                tg.setCharacter(col, startRow + i, '█');
             }
             return;
         }
 
         if (totalRows < 3) {
-            tg.setCharacter(col, startRow, Symbols.ARROW_UP);
+            tg.setCharacter(col, startRow, '↑');
             if (totalRows == 2) {
-                tg.setCharacter(col, startRow + 1, Symbols.ARROW_DOWN);
+                tg.setCharacter(col, startRow + 1, '↓');
             }
             return;
         }
 
-        tg.setCharacter(col, startRow, Symbols.ARROW_UP);
-        tg.setCharacter(col, startRow + height, Symbols.ARROW_DOWN);
+        tg.setCharacter(col, startRow, '↑');
+        tg.setCharacter(col, startRow + height, '↓');
 
         int trackStart = startRow + 1;
         int trackHeight = totalRows - 2;
+        int subRows = trackHeight * 2;
 
-        int thumbSize = Math.max(1, (int) Math.round((double) trackHeight * totalRows / totalItems));
-        thumbSize = Math.min(trackHeight, thumbSize);
+        int thumbSize = Math.max(1, (int) Math.round((double) subRows * totalRows / totalItems));
+        thumbSize = Math.min(subRows, thumbSize);
 
-        int maxThumbTop = trackHeight - thumbSize;
+        int maxThumbTop = subRows - thumbSize;
         int maxOffset = Math.max(1, totalItems - totalRows);
         int clampedOffset = Math.max(0, Math.min(offset, maxOffset));
         int thumbTop = (int) Math.round((double) clampedOffset * maxThumbTop / maxOffset);
+        int thumbBottom = thumbTop + thumbSize;
 
         for (int i = 0; i < trackHeight; i++) {
-            boolean inThumb = i >= thumbTop && i < thumbTop + thumbSize;
-            tg.setCharacter(col, trackStart + i, inThumb ? Symbols.BLOCK_SOLID : ' ');
+            int topSub = i * 2;
+            int botSub = topSub + 1;
+
+            boolean topFilled = topSub >= thumbTop && topSub < thumbBottom;
+            boolean botFilled = botSub >= thumbTop && botSub < thumbBottom;
+
+            char ch;
+            if (topFilled && botFilled) {
+                ch = '█';
+            } else if (topFilled) {
+                ch = '▀';
+            } else if (botFilled) {
+                ch = '▄';
+            } else {
+                ch = ' ';
+            }
+
+            tg.setCharacter(col, trackStart + i, ch);
         }
     }
 
