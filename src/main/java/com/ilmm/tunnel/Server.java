@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.ilmm.tunnel.Tunnel.*;
@@ -31,6 +32,7 @@ public class Server {
     private final TunnelDataChannel transport;
 
     private long lastRttMs;
+    private final AtomicBoolean allowConnections = new AtomicBoolean(false);
 
     public Server(TunnelDataChannel transport, InetSocketAddress forward, EventTarget target) {
         this.shutdown = new Shutdown();
@@ -47,11 +49,13 @@ public class Server {
             @Override
             public void opened(String s) {
                 target.emit(new TunnelEvent.TunnelConnected(s));
+                allowConnections.set(true);
             }
 
             @Override
             public void closed(String s) {
-                target.emit(new TunnelEvent.TunnelDisconnected(s));
+                allowConnections.set(false);
+
                 target.emit(new TunnelEvent.TunnelDisconnected(s));
                 for (Map.Entry<Integer, Socket> entry : connections.entrySet()) {
                     metrics.removeConn(entry.getKey());
@@ -103,7 +107,9 @@ public class Server {
                             s.shutdownOutput();
                         } catch (IOException ignored) {}
                     }
+
                     metrics.removeConn(id);
+                    target.emit(new TunnelEvent.ConnectionClosed(id, TunnelEvent.Protocol.TCP));
                 }
 
                 case UDP_DATA -> {
@@ -156,6 +162,11 @@ public class Server {
                 while (shutdown.isRunning()) {
                     Socket client = server.accept();
 
+                    if (!allowConnections.get()) {
+                        client.close();
+                        continue;
+                    }
+
                     int id = connCounter.getAndIncrement();
                     connections.put(id, client);
 
@@ -171,6 +182,7 @@ public class Server {
         // flush anything that arrived early
         flushPending(id, client);
 
+        metrics.registerConn(id, TunnelEvent.Protocol.TCP);
         target.emit(new TunnelEvent.ConnectionOpened(id, TunnelEvent.Protocol.TCP, client.getRemoteSocketAddress().toString()));
         target.logExtra("New connection #" + id);
 
@@ -184,12 +196,13 @@ public class Server {
                 sendPacketTunnelClient(TCP_DATA, id, Arrays.copyOf(buf, len));
             }
         } catch (Exception e) {
+            // TODO: log errors in a separate place in TUI
             target.logExtra("LOCAL READ ERROR id=" + id + " " + e);
-            e.printStackTrace();
         } finally {
             connections.remove(id);
+            pendingWrites.remove(id);
             target.logExtra("Connection closed #" + id);
-
+            metrics.removeConn(id);
             target.emit(new TunnelEvent.ConnectionClosed(id, TunnelEvent.Protocol.TCP));
             sendPacketTunnelClient(TCP_CLOSE, id, EMPTY_PACKET);
         }

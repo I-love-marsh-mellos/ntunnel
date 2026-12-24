@@ -125,11 +125,11 @@ public class Client {
                         try {
                             lc.shutdownOutput();
                         } catch (IOException ignored) {}
-                    } else {
-                        pendingData.remove(id);
-                        metrics.removeConn(id);
-                        target.emit(new TunnelEvent.ConnectionClosed(id, TunnelEvent.Protocol.TCP));
                     }
+
+                    pendingData.remove(id);
+                    metrics.removeConn(id);
+                    target.emit(new TunnelEvent.ConnectionClosed(id, TunnelEvent.Protocol.TCP));
                 }
 
                 case NEW_UDP -> {
@@ -174,6 +174,10 @@ public class Client {
             os.flush();
         } catch (IOException e) {
             target.error("flush-local-" + id, e.getMessage());
+
+            pendingData.remove(id);
+            metrics.removeConn(id);
+            target.emit(new TunnelEvent.ConnectionClosed(id, TunnelEvent.Protocol.TCP));
         }
     }
 
@@ -185,14 +189,16 @@ public class Client {
             metrics.registerConn(id, TunnelEvent.Protocol.TCP);
             target.emit(new TunnelEvent.ConnectionOpened(id, TunnelEvent.Protocol.TCP, remoteAddress));
 
-            // Drain any data that arrived before the socket was ready.
             flushPendingToLocal(id, lc);
 
             handleLocal(id, lc);
         } catch (IOException e) {
             target.error("local-" + id, "Connection to " + local + " failed: " + e.getMessage());
-            pendingData.remove(id);
             sendPacketTunnelServer(TCP_CLOSE, id, EMPTY_PACKET);
+        } finally {
+            pendingData.remove(id);
+            metrics.removeConn(id);
+            target.emit(new TunnelEvent.ConnectionClosed(id, TunnelEvent.Protocol.TCP));
         }
     }
 
@@ -249,12 +255,12 @@ public class Client {
                 sendPacketTunnelServer(TCP_DATA, id, Arrays.copyOf(buf, len));
             }
         } catch (Exception e) {
-            System.out.println(e.getMessage());
+            // TODO: log errors in a separate place in TUI
         } finally {
             connections.remove(id);
-            sendPacketTunnelServer(TCP_CLOSE, id, EMPTY_PACKET);
+            pendingData.remove(id);
             target.logExtra("Closed local #" + id);
-
+            sendPacketTunnelServer(TCP_CLOSE, id, EMPTY_PACKET);
             metrics.removeConn(id);
             target.emit(new TunnelEvent.ConnectionClosed(id, TunnelEvent.Protocol.TCP));
         }
