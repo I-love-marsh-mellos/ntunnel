@@ -8,6 +8,7 @@ import com.googlecode.lanterna.input.KeyStroke;
 import com.googlecode.lanterna.input.KeyType;
 import com.googlecode.lanterna.screen.Screen;
 import com.googlecode.lanterna.terminal.DefaultTerminalFactory;
+import com.ilmm.tunnel.EventTarget;
 import com.ilmm.tunnel.TunnelEvent;
 
 import java.io.IOException;
@@ -32,231 +33,89 @@ public class TUI {
         }
     }
 
-    private static final class ConnectionMetric {
-        final TunnelEvent.Protocol proto;
-        final String remoteAddress;
-        final long ageSeconds;
-        double bpsIn;
-        double bpsOut;
-        final double[] historyIn = new double[4];
-        final double[] historyOut = new double[4];
-
-        ConnectionMetric(TunnelEvent.Protocol proto, String remoteAddress, long ageSeconds, double bpsIn, double bpsOut) {
-            this.proto = proto;
-            this.remoteAddress = remoteAddress;
-            this.ageSeconds = ageSeconds;
-            this.bpsIn = bpsIn;
-            this.bpsOut = bpsOut;
-            for (int i = 0; i < 4; i++) {
-                this.historyIn[i] = bpsIn * (0.4 + 0.2 * i);
-                this.historyOut[i] = bpsOut * (0.4 + 0.2 * i);
-            }
-        }
-
-        double peakBps() {
-            double max = Math.max(bpsIn, bpsOut);
-            for (int i = 0; i < 4; i++) {
-                max = Math.max(max, Math.max(historyIn[i], historyOut[i]));
-            }
-            return max;
-        }
-
-        void pushSample(double newIn, double newOut) {
-            this.bpsIn = newIn;
-            this.bpsOut = newOut;
-            for (int i = 0; i < 3; i++) {
-                historyIn[i] = historyIn[i + 1];
-                historyOut[i] = historyOut[i + 1];
-            }
-            historyIn[3] = newIn;
-            historyOut[3] = newOut;
-        }
-    }
-
-    private static final class TunnelTelemetry {
-        Status status = Status.CONNECTED;
-        double pingMs = 14.2;
-        double avgPingMs = 15.8;
-        double[] rxSeries = new double[64];
-        double[] txSeries = new double[64];
-        final List<ConnectionMetric> connections = new ArrayList<>();
-
-        TunnelTelemetry() {
-            connections.add(new ConnectionMetric(TCP, "198.51.100.42:54112", 252, 24_100_000, 11_000_000));
-            connections.add(new ConnectionMetric(TCP, "203.0.113.88:49201", 1144, 14_800_000, 5_200_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.19:51820", 68, 6_400_000, 2_100_000));
-            connections.add(new ConnectionMetric(UDP, "203.0.113.12:38110", 38, 2_900_000, 1_300_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.77:60214", 12, 0, 412_000));
-            connections.add(new ConnectionMetric(TCP, "192.0.2.15:44300", 510, 950_000, 320_000));
-            connections.add(new ConnectionMetric(TCP, "198.51.100.90:51109", 95, 180_000, 90_000));
-            connections.add(new ConnectionMetric(UDP, "203.0.113.55:44123", 24, 540_000, 210_000));
-            connections.add(new ConnectionMetric(TCP, "192.0.2.88:39201", 620, 75_000, 40_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-            connections.add(new ConnectionMetric(UDP, "198.51.100.31:53001", 19, 120_000, 65_000));
-        }
-
-        double totalBpsIn() {
-            double sum = 0;
-            for (ConnectionMetric c : connections) {
-                sum += c.bpsIn;
-            }
-            return sum;
-        }
-
-        double totalBpsOut() {
-            double sum = 0;
-            for (ConnectionMetric c : connections) {
-                sum += c.bpsOut;
-            }
-            return sum;
-        }
-
-        void resizeBandwidthHistory(int size) {
-            rxSeries = resizeRightAligned(rxSeries, size);
-            txSeries = resizeRightAligned(txSeries, size);
-        }
-
-        private double[] resizeRightAligned(double[] original, int newSize) {
-            double[] resized = new double[newSize];
-            int copyLength = Math.min(original.length, newSize);
-            int srcPos = original.length - copyLength;
-            int destPos = newSize - copyLength;
-            System.arraycopy(original, srcPos, resized, destPos, copyLength);
-            return resized;
-        }
-
-        // fake data for testing
-        void tickSimulation() {
-            ThreadLocalRandom rnd = ThreadLocalRandom.current();
-            pingMs = Math.max(2.0, pingMs + rnd.nextDouble(-1.8, 1.8));
-            avgPingMs = avgPingMs * 0.9 + pingMs * 0.1;
-
-            double totalIn = 0;
-            double totalOut = 0;
-
-            for (ConnectionMetric c : connections) {
-                double factorIn = Math.max(0.0, 1.0 + rnd.nextDouble(-0.25, 0.25));
-                double factorOut = Math.max(0.0, 1.0 + rnd.nextDouble(-0.25, 0.25));
-                double nextIn = c.bpsIn == 0 && rnd.nextDouble() < 0.7 ? 0 : c.bpsIn * factorIn;
-                double nextOut = c.bpsOut == 0 && rnd.nextDouble() < 0.7 ? 0 : c.bpsOut * factorOut;
-                c.pushSample(nextIn, nextOut);
-                totalIn += nextIn;
-                totalOut += nextOut;
-            }
-
-            pushHistory(rxSeries, totalIn);
-            pushHistory(txSeries, totalOut);
-        }
-
-        private static void pushHistory(double[] arr, double val) {
-            System.arraycopy(arr, 1, arr, 0, arr.length - 1);
-            arr[arr.length - 1] = val;
-        }
-    }
-
     private static ProtocolFilter filter = ProtocolFilter.ALL;
     private static SortMode sortMode = SortMode.BPS;
     private static int scrollOffset = 0;
 
-    public static void main(String[] args) throws Exception {
+    public static void init(EventTarget target) throws Exception {
         Screen screen = new DefaultTerminalFactory().createScreen();
         screen.startScreen();
         screen.setCursorPosition(null);
 
         TunnelTelemetry telemetry = new TunnelTelemetry();
-        long lastTick = 0;
+        new TUIEventTargetAdapter(target, telemetry);
 
         render(screen, telemetry);
 
-        while (true) {
-            KeyStroke key = screen.pollInput();
-            boolean changed = false;
+        Thread main = new Thread(() -> {
+            try (screen) {
+                long lastTick = 0;
 
-            if (key != null) {
-                if (key.getKeyType() == KeyType.Character && key.getCharacter() != null) {
-                    char ch = Character.toLowerCase(key.getCharacter());
-                    if (ch == '1') {
-                        filter = ProtocolFilter.ALL;
-                        scrollOffset = 0;
-                        changed = true;
-                    } else if (ch == '2') {
-                        filter = ProtocolFilter.TCP;
-                        scrollOffset = 0;
-                        changed = true;
-                    } else if (ch == '3') {
-                        filter = ProtocolFilter.UDP;
-                        scrollOffset = 0;
-                        changed = true;
-                    } else if (ch == 's') {
-                        if (key.isShiftDown()) {
-                            sortMode = prevSort(sortMode);
-                        } else {
-                            sortMode = nextSort(sortMode);
+                while (true) {
+                    KeyStroke key = screen.pollInput();
+                    boolean changed = false;
+
+                    if (key != null) {
+                        if (key.getKeyType() == KeyType.Character && key.getCharacter() != null) {
+                            char ch = Character.toLowerCase(key.getCharacter());
+                            if (ch == '1') {
+                                filter = ProtocolFilter.ALL;
+                                scrollOffset = 0;
+                                changed = true;
+                            } else if (ch == '2') {
+                                filter = ProtocolFilter.TCP;
+                                scrollOffset = 0;
+                                changed = true;
+                            } else if (ch == '3') {
+                                filter = ProtocolFilter.UDP;
+                                scrollOffset = 0;
+                                changed = true;
+                            } else if (ch == 's') {
+                                if (key.isShiftDown()) {
+                                    sortMode = prevSort(sortMode);
+                                } else {
+                                    sortMode = nextSort(sortMode);
+                                }
+                                changed = true;
+                            }
+                        } else if (key.getKeyType() == KeyType.ArrowDown) {
+                            scrollOffset++;
+                            changed = true;
+                        } else if (key.getKeyType() == KeyType.ArrowUp) {
+                            scrollOffset = Math.max(0, scrollOffset - 1);
+                            changed = true;
                         }
+                    }
+
+                    TerminalSize newSize = screen.doResizeIfNecessary();
+                    if (newSize != null) {
+                        telemetry.resizeBandwidthHistory(newSize.getColumns());
                         changed = true;
                     }
-                } else if (key.getKeyType() == KeyType.ArrowDown) {
-                    scrollOffset++;
-                    changed = true;
-                } else if (key.getKeyType() == KeyType.ArrowUp) {
-                    scrollOffset = Math.max(0, scrollOffset - 1);
-                    changed = true;
+
+                    long now = System.currentTimeMillis();
+                    if (now - lastTick >= 1000) {
+                        lastTick = now;
+                        changed = true;
+                    }
+
+                    if (changed) {
+                        render(screen, telemetry);
+                    }
+
+                    Thread.sleep(20);
                 }
+            } catch (IOException | InterruptedException e) {
+                System.out.println("FATAL: TUI error");
+                throw new RuntimeException(e);
+            } finally {
+                screen.clear();
             }
+        });
 
-            TerminalSize newSize = screen.doResizeIfNecessary();
-            if (newSize != null) {;
-                telemetry.resizeBandwidthHistory(newSize.getColumns());
-                changed = true;
-            }
+        main.start();
 
-            long now = System.currentTimeMillis();
-            if (now - lastTick >= 100) {
-                telemetry.tickSimulation();
-                lastTick = now;
-                changed = true;
-            }
-
-            if (changed) {
-                render(screen, telemetry);
-            }
-
-            Thread.sleep(20);
-        }
+        Runtime.getRuntime().addShutdownHook(new Thread(main::interrupt));
     }
 
     private static SortMode nextSort(SortMode current) {

@@ -41,16 +41,16 @@ public class Metrics {
 
     public void recordTunnelIn(int id, int tunnelBytes, int payloadBytes) {
         tunnelBytesIn.addAndGet(tunnelBytes);
-        connBytes.computeIfAbsent(id, k -> new long[2])[0] += payloadBytes;
+        connBytes.computeIfAbsent(id, k -> new long[] {0, 0, System.currentTimeMillis()})[0] += payloadBytes;
     }
 
     public void recordTunnelOut(int id, int tunnelBytes, int payloadBytes) {
         tunnelBytesOut.addAndGet(tunnelBytes);
-        connBytes.computeIfAbsent(id, k -> new long[2])[1] += payloadBytes;
+        connBytes.computeIfAbsent(id, k -> new long[] {0, 0, System.currentTimeMillis()})[1] += payloadBytes;
     }
 
     public void registerConn(int id, TunnelEvent.Protocol proto) {
-        connBytes.put(id, new long[2]);
+        connBytes.put(id, new long[] {0, 0, System.currentTimeMillis()});
         connProto.put(id, proto);
     }
 
@@ -74,7 +74,7 @@ public class Metrics {
             long[] cur = entry.getValue();
             long[] prev = prevConn.getOrDefault(id, new long[2]);
             TunnelEvent.Protocol proto = connProto.getOrDefault(id, TunnelEvent.Protocol.TCP);
-            snap.put(id, new ConnStats(id, proto, cur[0], cur[1], cur[0] - prev[0], cur[1] - prev[1]));
+            snap.put(id, new ConnStats(id, proto, cur[0], cur[1], cur[0] - prev[0], cur[1] - prev[1], cur[2]));
             prevConn.put(id, new long[]{cur[0], cur[1]});
         }
 

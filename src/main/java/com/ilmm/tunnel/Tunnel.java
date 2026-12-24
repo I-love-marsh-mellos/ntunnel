@@ -24,11 +24,6 @@ public class Tunnel {
     public static void main(String[] a) throws Exception {
         ArgParser args = new ArgParser(a);
 
-        if (args.hasFlag("tui-test")) {
-            TUI.main(a);
-            return;
-        }
-
         String mode = args.getFlag("mode");
         String type = args.getFlag("type", "tcp");
 
@@ -49,31 +44,43 @@ public class Tunnel {
             return;
         }
 
-        // Default subscriber: structured stdout logging
         EventTarget target = new EventTarget();
-        target.subscribe(event -> {
-            String l = null;
+        if (args.hasFlag("tui")) {
+            TUI.init(target);
+            System.out.println("TUI Ready");
+//        } else {
+            // Default subscriber: structured stdout logging
+            target.subscribe(event -> {
+                String l = null;
 
-            if (event instanceof TunnelEvent.PacketSent e) {
-                l = "-> " + mapType(e.type())
-                        + " id=" + e.id() + " payload=" + e.payloadBytes() + "B wire=" + e.tunnelBytes() + "B";
-            }
-            if (event instanceof TunnelEvent.PacketReceived e) {
-                l = "<- " + mapType(e.type())
-                        + " id=" + e.id() + " payload=" + e.payloadBytes() + "B wire=" + e.tunnelBytes() + "B";
-            }
-            if (event instanceof TunnelEvent.BandwidthTick e) {
-                l = "BW h" + formatBytes(e.tunnelBPSIn())
-                        + "/s f" + formatBytes(e.tunnelBPSOut()) + "/s  conns=" + e.conns().size();
-            }
-            if (event instanceof TunnelEvent.PingUpdated e) {
-                l = "Ping RTT=" + e.rttMs() + "ms";
-            }
-            if (event instanceof TunnelEvent.Error e) {
-                l = "ERROR [" + e.context() + "] " + e.message();
-            }
-            System.out.println("[" + new Date() + l);
-        });
+                if (event instanceof TunnelEvent.PacketSent e) {
+                    l = "-> " + mapType(e.type())
+                            + " id=" + e.id() + " payload=" + e.payloadBytes() + "B wire=" + e.tunnelBytes() + "B";
+                }
+                if (event instanceof TunnelEvent.PacketReceived e) {
+                    l = "<- " + mapType(e.type())
+                            + " id=" + e.id() + " payload=" + e.payloadBytes() + "B wire=" + e.tunnelBytes() + "B";
+                }
+                if (event instanceof TunnelEvent.BandwidthTick e) {
+                    l = "BW recv " + formatBytes(e.tunnelBPSIn())
+                            + "/s sent " + formatBytes(e.tunnelBPSOut()) + "/s  conns=" + e.conns().size();
+                }
+                if (event instanceof TunnelEvent.PingUpdated e) {
+                    l = "Ping RTT=" + e.rttMs() + "ms";
+                }
+                if (event instanceof TunnelEvent.Error e) {
+                    l = "ERROR [" + e.context() + "] " + e.message();
+                }
+
+                if (event instanceof TunnelEvent.ExtraLogMessage) return;
+
+                if (l != null) {
+                    System.out.println("[" + new Date() + "] " + l);
+                } else {
+                    System.out.println(event.getClass());
+                }
+            });
+        }
 
         String key = args.getFlag("key");
 

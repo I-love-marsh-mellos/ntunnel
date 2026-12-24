@@ -7,8 +7,8 @@ public enum Status {
     CONNECTING("connecting", TextColor.ANSI.YELLOW),
     DISCONNECTED("disconnected", TextColor.ANSI.RED);
 
-    public final String label;
-    public final TextColor color;
+    public String label;
+    public TextColor color;
 
     Status(String label, TextColor color) {
         this.label = label;

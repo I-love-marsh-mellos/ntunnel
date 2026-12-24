@@ -113,6 +113,11 @@ public class ClientTunnelConnection extends TunnelDataChannel implements AutoClo
             }
 
             if (target != null) target.emit(new TunnelEvent.PacketReceived(type, id, payloadLen, len));
+
+            if (type == AUTH_FAIL) {
+                if (target != null) target.emit(new TunnelEvent.AuthFailed("Server refused auth"));
+            }
+
             receivePacket(type, id, data);
         }
     }
