@@ -41,7 +41,9 @@ public class TUIEventTargetAdapter {
                 }
             }
             if (event instanceof TunnelEvent.PingUpdated e) {
-                telemetry.pingMs = e.rttMs();
+                long rttMs = e.rttMs();
+                telemetry.pingMs = rttMs;
+                TunnelTelemetry.pushHistory(telemetry.pingSeries, rttMs);
                 telemetry.status = Status.CONNECTED;
             }
             if (event instanceof TunnelEvent.TunnelConnected e) {

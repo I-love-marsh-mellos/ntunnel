@@ -174,7 +174,7 @@ public class TUI {
         tg.setForegroundColor(TextColor.ANSI.DEFAULT);
         tg.putString(2 + leftTitle.length() + 2 + telemetry.status.label.length(), topBorderRow, "] ");
 
-        String pingText = String.format(Locale.US, "ping: %.1fms (avg %.1fms)", telemetry.pingMs, telemetry.avgPingMs);
+        String pingText = String.format(Locale.US, "ping: %.1fms (avg %.1fms)", telemetry.pingMs, TunnelTelemetry.average(telemetry.pingSeries));
         int pingCol = (width - pingText.length() - 4);
         if (pingCol - 4 > width / 2) {
             tg.putString(pingCol, topBorderRow, " " + pingText + " ");
