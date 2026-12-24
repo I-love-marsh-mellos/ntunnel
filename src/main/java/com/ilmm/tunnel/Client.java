@@ -144,6 +144,7 @@ public class Client {
                         reverseUdp.remove(s.key);
                     }
                     metrics.removeConn(id);
+                    target.emit(new TunnelEvent.ConnectionClosed(id, TunnelEvent.Protocol.UDP));
                 }
             }
         });
@@ -267,6 +268,7 @@ public class Client {
 
                 udpSessions.entrySet().removeIf(e -> {
                     if (now - e.getValue().lastSeen > 60000) {
+                        target.emit(new TunnelEvent.ConnectionClosed(e.getKey(), TunnelEvent.Protocol.UDP));
                         sendPacketTunnelServer(UDP_CLOSE, e.getKey(), EMPTY_PACKET);
                         return true;
                     }

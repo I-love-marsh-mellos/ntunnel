@@ -96,10 +96,12 @@ public class Server {
                         }
                     }
                 }
+
                 case UDP_CLOSE -> {
                     UdpSession s = udpSessions.remove(id);
                     if (s != null) reverseUdp.remove(s.key);
                     metrics.removeConn(id);
+                    target.emit(new TunnelEvent.ConnectionClosed(id, TunnelEvent.Protocol.UDP));
                 }
             }
         });
@@ -150,6 +152,7 @@ public class Server {
         // flush anything that arrived early
         flushPending(id, client);
 
+        target.emit(new TunnelEvent.ConnectionOpened(id, TunnelEvent.Protocol.TCP, client.getRemoteSocketAddress().toString()));
         target.logExtra("New connection #" + id);
 
         sendPacketTunnelClient(NEW_TCP, id, client.getRemoteSocketAddress().toString().getBytes(StandardCharsets.UTF_8));
@@ -168,6 +171,7 @@ public class Server {
             connections.remove(id);
             target.logExtra("Connection closed #" + id);
 
+            target.emit(new TunnelEvent.ConnectionClosed(id, TunnelEvent.Protocol.TCP));
             sendPacketTunnelClient(TCP_CLOSE, id, EMPTY_PACKET);
         }
     }
@@ -184,6 +188,7 @@ public class Server {
 
                 udpSessions.entrySet().removeIf(e -> {
                     if (now - e.getValue().lastSeen > 60000) {
+                        target.emit(new TunnelEvent.ConnectionClosed(e.getKey(), TunnelEvent.Protocol.UDP));
                         sendPacketTunnelClient(UDP_CLOSE, e.getKey(), EMPTY_PACKET);
                         return true;
                     }
@@ -207,6 +212,7 @@ public class Server {
                 int newId = udpCounter.getAndIncrement();
                 udpSessions.put(newId, new UdpSession(addr, portRemote, key));
                 target.logExtra("New UDP session id=" + newId + " " + key);
+                target.emit(new TunnelEvent.ConnectionOpened(newId, TunnelEvent.Protocol.UDP, packet.getAddress().toString()));
                 sendPacketTunnelClient(NEW_UDP, newId, packet.getAddress().toString().getBytes(StandardCharsets.UTF_8));
                 return newId;
             });
