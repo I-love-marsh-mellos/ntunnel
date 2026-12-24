@@ -31,7 +31,7 @@ public class Server {
     private final EventTarget target;
     private final TunnelDataChannel transport;
 
-    private long lastRttMs;
+    private volatile long lastRttMs;
     private final AtomicBoolean allowConnections = new AtomicBoolean(false);
 
     public Server(TunnelDataChannel transport, InetSocketAddress forward, EventTarget target) {
@@ -104,7 +104,7 @@ public class Server {
                     if (s != null) {
                         if (q != null && !q.isEmpty()) flushPending(id, s);
                         try {
-                            s.shutdownOutput();
+                            s.close();
                         } catch (IOException ignored) {}
                     }
 
@@ -149,6 +149,9 @@ public class Server {
             os.flush();
         } catch (IOException e) {
             target.logExtra("Write failed id=" + id + " " + e.getMessage());
+            try {
+                s.close();
+            } catch (IOException ignored) {}
         }
     }
 
@@ -232,11 +235,11 @@ public class Server {
         });
 
         while (shutdown.isRunning()) {
-            DatagramPacket packet = new DatagramPacket(buf, buf.length);
-            udpSocket.receive(packet);
+            DatagramPacket pkt = new DatagramPacket(buf, buf.length);
+            udpSocket.receive(pkt);
 
-            InetAddress addr = packet.getAddress();
-            int portRemote = packet.getPort();
+            InetAddress addr = pkt.getAddress();
+            int portRemote = pkt.getPort();
 
             String key = addr.toString() + ":" + portRemote;
 
@@ -244,17 +247,15 @@ public class Server {
                 int newId = udpCounter.getAndIncrement();
                 udpSessions.put(newId, new UdpSession(addr, portRemote, key));
                 target.logExtra("New UDP session id=" + newId + " " + key);
-                target.emit(new TunnelEvent.ConnectionOpened(newId, TunnelEvent.Protocol.UDP, packet.getAddress().toString()));
-                sendPacketTunnelClient(NEW_UDP, newId, packet.getAddress().toString().getBytes(StandardCharsets.UTF_8));
+                target.emit(new TunnelEvent.ConnectionOpened(newId, TunnelEvent.Protocol.UDP, pkt.getAddress().toString()));
+                sendPacketTunnelClient(NEW_UDP, newId, pkt.getAddress().toString().getBytes(StandardCharsets.UTF_8));
                 return newId;
             });
 
-            UdpSession session = udpSessions.get(id);
-            if (session != null) {
-                session.lastSeen = System.currentTimeMillis();
-            }
+            UdpSession s = udpSessions.get(id);
+            if (s != null) s.lastSeen = System.currentTimeMillis();
 
-            sendPacketTunnelClient(UDP_DATA, id, packet.getData());
+            sendPacketTunnelClient(UDP_DATA, id, Arrays.copyOfRange(buf, 0, pkt.getLength()));
         }
     }
 

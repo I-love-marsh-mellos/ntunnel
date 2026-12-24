@@ -31,7 +31,7 @@ public class Client {
     private final TunnelDataChannel transport;
 
     private long lastRttMs;
-    private long pingSentTs;
+    private volatile long pingSentTs;
     private static final int PING_INTERVAL_MS = 5000;
     private boolean tcpEnabled = false;
 
@@ -117,13 +117,12 @@ public class Client {
                 }
 
                 case TCP_CLOSE -> {
-                    Socket lc = connections.get(id);
-                    if (lc != null) {
-                        Queue<byte[]> q = pendingData.remove(id);
-                        if (q != null && !q.isEmpty())
-                            flushPendingToLocal(id, lc);
+                    Queue<byte[]> q = pendingData.remove(id);
+                    Socket s = connections.remove(id);
+                    if (s != null) {
+                        if (q != null && !q.isEmpty()) flushPendingToLocal(id, s);
                         try {
-                            lc.shutdownOutput();
+                            s.close();
                         } catch (IOException ignored) {}
                     }
 
@@ -155,6 +154,7 @@ public class Client {
                         s.socket.close();
                         reverseUdp.remove(s.key);
                     }
+
                     metrics.removeConn(id);
                     target.emit(new TunnelEvent.ConnectionClosed(id, TunnelEvent.Protocol.UDP));
                 }
@@ -175,9 +175,14 @@ public class Client {
         } catch (IOException e) {
             target.error("flush-local-" + id, e.getMessage());
 
+            connections.remove(id);
             pendingData.remove(id);
             metrics.removeConn(id);
             target.emit(new TunnelEvent.ConnectionClosed(id, TunnelEvent.Protocol.TCP));
+            sendPacketTunnelServer(TCP_CLOSE, id, EMPTY_PACKET);
+            try {
+                lc.close();
+            } catch (IOException ignored) {}
         }
     }
 
@@ -234,13 +239,21 @@ public class Client {
                 socket.receive(pkt);
                 byte[] data = pkt.getData();
                 target.logExtra("UDP reply from local id=" + id + " len=" + data.length);
-                sendPacketTunnelServer(UDP_DATA, id, data);
+                sendPacketTunnelServer(UDP_DATA, id, Arrays.copyOfRange(buf, 0, pkt.getLength()));
 
                 UdpSession s = udpSessions.get(id);
                 if (s != null) s.lastSeen = System.currentTimeMillis();
             }
         } catch (Exception e) {
             if (!socket.isClosed()) target.logExtra("UDP reply read error id=" + id + ": " + e.getMessage());
+            socket.close();
+
+            UdpSession session = udpSessions.remove(id);
+            if (session != null) reverseUdp.remove(session.key);
+
+            metrics.removeConn(id);
+            target.emit(new TunnelEvent.ConnectionClosed(id, TunnelEvent.Protocol.UDP));
+            sendPacketTunnelServer(UDP_CLOSE, id, EMPTY_PACKET);
         }
     }
 

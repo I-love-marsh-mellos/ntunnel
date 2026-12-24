@@ -45,7 +45,12 @@ public class ServerTunnelConnection extends TunnelDataChannel implements AutoClo
                 o.flush();
                 if (metrics != null) metrics.recordTunnelOut(id, wire.length, data.length);
                 if (target != null) target.emit(new TunnelEvent.PacketSent(type, id, data.length, wire.length));
-            } catch (Exception ignored) {}
+            } catch (Exception e) {
+                if (listener != null) listener.closed(e.getMessage());
+                try {
+                    if (sock != null) sock.close();
+                } catch (IOException ignored) {}
+            }
         });
 
         nonceCleanup = new Thread(this::nonceCleanupLoop, "nonce-cleanup");
@@ -64,6 +69,8 @@ public class ServerTunnelConnection extends TunnelDataChannel implements AutoClo
                     incoming.close();
                     break;
                 }
+
+                incoming.setSoTimeout(10000);
 
                 if (!authenticate(incoming)) continue;
 
@@ -174,6 +181,10 @@ public class ServerTunnelConnection extends TunnelDataChannel implements AutoClo
         } catch (Exception e) {
             if (target != null) target.emit(new TunnelEvent.Error("tunnel-read", e.getMessage()));
         } finally {
+            try {
+                s.close();
+                out.close();
+            } catch (IOException ignored) {}
             out = null;
             sock = null;
         }
