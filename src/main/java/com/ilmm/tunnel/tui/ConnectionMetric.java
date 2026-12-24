@@ -5,7 +5,7 @@ import com.ilmm.tunnel.TunnelEvent;
 public final class ConnectionMetric {
     final TunnelEvent.Protocol proto;
     final String remoteAddress;
-    final long ageSeconds;
+    long ageSeconds;
     double bpsIn;
     double bpsOut;
     final double[] historyIn = new double[4];
@@ -17,10 +17,6 @@ public final class ConnectionMetric {
         this.ageSeconds = ageSeconds;
         this.bpsIn = bpsIn;
         this.bpsOut = bpsOut;
-        for (int i = 0; i < 4; i++) {
-            this.historyIn[i] = bpsIn * (0.4 + 0.2 * i);
-            this.historyOut[i] = bpsOut * (0.4 + 0.2 * i);
-        }
     }
 
     double peakBps() {

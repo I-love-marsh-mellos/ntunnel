@@ -18,7 +18,7 @@ sealed public interface TunnelEvent permits TunnelEvent.LogMessage, TunnelEvent.
     record ConnectionClosed(int id, Protocol proto) implements TunnelEvent {}
     record PacketSent(byte type, int id, int payloadBytes, int tunnelBytes) implements TunnelEvent {}
     record PacketReceived(byte type, int id, int payloadBytes, int tunnelBytes) implements TunnelEvent {}
-    record BandwidthTick(long tunnelBPSIn, long tunnelBPSOut, Map<Integer, ConnStats> conns) implements TunnelEvent {}
+    record BandwidthTick(long tunnelBPSIn, long tunnelBPSOut, Map<Integer, ConnStats> conns, long deltaTime) implements TunnelEvent { }
     record PingUpdated(long rttMs) implements TunnelEvent {}
     record Error(String context, String message) implements TunnelEvent {}
     enum Protocol { TCP, UDP }

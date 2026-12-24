@@ -9,9 +9,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class TUIEventTargetAdapter {
-    Map<Integer, String> remoteAddress = new HashMap<>();
-    Map<Integer, TunnelEvent.Protocol> protocols = new HashMap<>();
-    Map<Integer, Long> openedAt = new HashMap<>();
+    Map<Integer, ConnectionMetric> metricMap = new HashMap<>();
 
     public TUIEventTargetAdapter(EventTarget target, TunnelTelemetry telemetry) {
         target.subscribe(event -> {
@@ -22,28 +20,24 @@ public class TUIEventTargetAdapter {
 
             }
             if (event instanceof TunnelEvent.ConnectionOpened e) {
-                remoteAddress.put(e.id(), e.address());
-                protocols.put(e.id(), e.proto());
-                openedAt.put(e.id(), System.currentTimeMillis());
+                ConnectionMetric metric = new ConnectionMetric(e.proto(), e.address(), 0, 0, 0);
+                metricMap.put(e.id(), metric);
+                telemetry.connections.add(metric);
             }
             if (event instanceof TunnelEvent.ConnectionClosed e) {
-                remoteAddress.remove(e.id());
-                protocols.remove(e.id());
-                openedAt.remove(e.id());
+                telemetry.connections.remove(metricMap.remove(e.id()));
             }
             if (event instanceof TunnelEvent.BandwidthTick e) {
-                telemetry.connections.clear();
+                telemetry.totalBpsIn = e.tunnelBPSIn();
+                telemetry.totalBpsOut = e.tunnelBPSOut();
+                TunnelTelemetry.pushHistory(telemetry.rxSeries, telemetry.totalBpsIn);
+                TunnelTelemetry.pushHistory(telemetry.txSeries, telemetry.totalBpsOut);
+                int deltaS = (int) (e.deltaTime() / 1000);
                 for (Map.Entry<Integer, ConnStats> entry : e.conns().entrySet()) {
-                    int id = entry.getKey();
-                    if (id == -1) continue;
                     ConnStats stats = entry.getValue();
-                    telemetry.connections.add(new ConnectionMetric(
-                            protocols.getOrDefault(id, TunnelEvent.Protocol.TCP),
-                            remoteAddress.getOrDefault(id, "Unknown"),
-                            (System.currentTimeMillis() - openedAt.getOrDefault(id, 0L)) / 1000,
-                            stats.bpsIn(),
-                            stats.bpsOut()
-                    ));
+                    ConnectionMetric metric = metricMap.get(entry.getKey());
+                    metric.pushSample(stats.bpsIn(), stats.bpsOut());
+                    metric.ageSeconds += deltaS;
                 }
             }
             if (event instanceof TunnelEvent.PingUpdated e) {

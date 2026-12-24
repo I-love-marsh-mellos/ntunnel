@@ -182,8 +182,8 @@ public class TUI {
         // RX and TX sections
         int innerWidth = width - 2;
         int halfWidth = innerWidth / 2;
-        double totalIn = telemetry.totalBpsIn();
-        double totalOut = telemetry.totalBpsOut();
+        double totalIn = telemetry.totalBpsIn;
+        double totalOut = telemetry.totalBpsOut;
 
         drawThroughputSection(tg, 2, 1, halfWidth - 1, "receive", totalIn, telemetry.rxSeries, TextColor.ANSI.CYAN);
         drawThroughputSection(tg, 2 + halfWidth, 1, innerWidth - halfWidth - 1, "transmit", totalOut, telemetry.txSeries, TextColor.ANSI.MAGENTA);
@@ -193,6 +193,7 @@ public class TUI {
         int tcpCount = 0;
         int udpCount = 0;
         for (ConnectionMetric c : telemetry.connections) {
+            if (c == null) telemetry.connections.remove(c);
             if (c.proto == TCP) tcpCount++;
             if (c.proto == UDP) udpCount++;
 

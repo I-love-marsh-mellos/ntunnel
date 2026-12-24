@@ -51,11 +51,12 @@ public class Client {
         transport.setListener(new TunnelConnectionListener() {
             @Override
             public void opened(String s) {
-
+                target.emit(new TunnelEvent.TunnelConnected(s));
             }
 
             @Override
             public void closed(String s) {
+                target.emit(new TunnelEvent.TunnelDisconnected(s));
                 connections.values().forEach(sock -> {
                     try {
                         sock.close();

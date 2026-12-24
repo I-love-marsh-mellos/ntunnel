@@ -1,6 +1,6 @@
 package com.ilmm.tunnel;
 
-public record ConnStats(int id, TunnelEvent.Protocol proto, long totalBytesIn, long totalBytesOut, long bpsIn, long bpsOut, long startTime) {
+public record ConnStats(int id, TunnelEvent.Protocol proto, long totalBytesIn, long totalBytesOut, long bpsIn, long bpsOut) {
     @Override
     public String toString() {
         if (id == -1) {
@@ -10,7 +10,6 @@ public record ConnStats(int id, TunnelEvent.Protocol proto, long totalBytesIn, l
                     ", totalBytesOut=" + totalBytesOut +
                     ", bpsIn=" + bpsIn +
                     ", bpsOut=" + bpsOut +
-                    ", startTime=" + startTime +
                     '}';
         }
         return "ConnStats{" +
@@ -20,7 +19,6 @@ public record ConnStats(int id, TunnelEvent.Protocol proto, long totalBytesIn, l
                 ", totalBytesOut=" + totalBytesOut +
                 ", bpsIn=" + bpsIn +
                 ", bpsOut=" + bpsOut +
-                ", startTime=" + startTime +
                 '}';
     }
 }
