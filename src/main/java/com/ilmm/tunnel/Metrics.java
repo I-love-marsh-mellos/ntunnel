@@ -35,7 +35,7 @@ public class Metrics {
 
     public void start() {
         lastTickTime = System.currentTimeMillis();
-        ticker.scheduleAtFixedRate(this::tick, 5, 5, TimeUnit.SECONDS);
+        ticker.scheduleAtFixedRate(this::tick, 1, 1, TimeUnit.SECONDS);
     }
 
     public void stop() {
@@ -44,12 +44,18 @@ public class Metrics {
 
     public void recordTunnelIn(int id, int tunnelBytes, int payloadBytes) {
         tunnelBytesIn.addAndGet(tunnelBytes);
-        connBytes.computeIfAbsent(id, k -> new long[2])[0] += payloadBytes;
+        connBytes.computeIfPresent(id, (k, a) -> {
+            a[0] += payloadBytes;
+            return a;
+        });
     }
 
     public void recordTunnelOut(int id, int tunnelBytes, int payloadBytes) {
         tunnelBytesOut.addAndGet(tunnelBytes);
-        connBytes.computeIfAbsent(id, k -> new long[2])[1] += payloadBytes;
+        connBytes.computeIfPresent(id, (k, a) -> {
+            a[1] += payloadBytes;
+            return a;
+        });
     }
 
     public void registerConn(int id, TunnelEvent.Protocol proto) {

@@ -9,16 +9,16 @@ import com.googlecode.lanterna.input.KeyType;
 import com.googlecode.lanterna.screen.Screen;
 import com.googlecode.lanterna.terminal.DefaultTerminalFactory;
 import com.ilmm.tunnel.EventTarget;
-import com.ilmm.tunnel.TunnelEvent;
 
 import java.io.IOException;
 import java.util.*;
-import java.util.concurrent.ThreadLocalRandom;
 
 import static com.ilmm.tunnel.TunnelEvent.Protocol.TCP;
 import static com.ilmm.tunnel.TunnelEvent.Protocol.UDP;
 
 public class TUI {
+    private static String type;
+
     private enum SortMode {
         BPS("bps"),
         IN("in"),
@@ -37,7 +37,8 @@ public class TUI {
     private static SortMode sortMode = SortMode.BPS;
     private static int scrollOffset = 0;
 
-    public static void init(EventTarget target) throws Exception {
+    public static void init(EventTarget target, String type) throws Exception {
+        TUI.type = type;
         Screen screen = new DefaultTerminalFactory().createScreen();
         screen.startScreen();
         screen.setCursorPosition(null);
@@ -166,7 +167,7 @@ public class TUI {
         tg.setCharacter(width - 1, dividerRow, Symbols.SINGLE_LINE_T_LEFT);
 
         // Top border tunnel status and ping
-        String leftTitle = " NTunnel [";
+        String leftTitle = " NTunnel " + type + " [";
         tg.putString(2, topBorderRow, leftTitle);
         tg.setForegroundColor(telemetry.status.color);
         tg.putString(2 + leftTitle.length(), topBorderRow, "● " + telemetry.status.label);
@@ -193,7 +194,11 @@ public class TUI {
         int tcpCount = 0;
         int udpCount = 0;
         for (ConnectionMetric c : telemetry.connections) {
-            if (c == null) telemetry.connections.remove(c);
+            if (c == null) {
+                telemetry.connections.remove(c);
+                continue;
+            }
+
             if (c.proto == TCP) tcpCount++;
             if (c.proto == UDP) udpCount++;
 

@@ -46,7 +46,7 @@ public class Tunnel {
 
         EventTarget target = new EventTarget();
         if (args.hasFlag("tui")) {
-            TUI.init(target);
+            TUI.init(target, mode);
             System.out.println("TUI Ready");
 //        } else {
             // Default subscriber: structured stdout logging

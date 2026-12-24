@@ -57,11 +57,22 @@ public class Client {
             @Override
             public void closed(String s) {
                 target.emit(new TunnelEvent.TunnelDisconnected(s));
-                connections.values().forEach(sock -> {
-                    try {
-                        sock.close();
+                for (Map.Entry<Integer, Socket> entry : connections.entrySet()) {
+                    metrics.removeConn(entry.getKey());
+                    target.emit(new TunnelEvent.ConnectionClosed(entry.getKey(), TunnelEvent.Protocol.TCP));
+                        try {
+                        entry.getValue().close();
                     } catch (IOException ignored) {}
-                });
+                }
+
+                for (Map.Entry<Integer, UdpSession> entry : udpSessions.entrySet()) {
+                    entry.getValue().socket.close();
+                    metrics.removeConn(entry.getKey());
+                    target.emit(new TunnelEvent.ConnectionClosed(entry.getKey(), TunnelEvent.Protocol.UDP));
+                }
+
+                udpSessions.clear();
+                reverseUdp.clear();
                 connections.clear();
                 pendingData.clear();
             }
@@ -243,6 +254,9 @@ public class Client {
             connections.remove(id);
             sendPacketTunnelServer(TCP_CLOSE, id, EMPTY_PACKET);
             target.logExtra("Closed local #" + id);
+
+            metrics.removeConn(id);
+            target.emit(new TunnelEvent.ConnectionClosed(id, TunnelEvent.Protocol.TCP));
         }
     }
 

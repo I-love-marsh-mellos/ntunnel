@@ -2,6 +2,7 @@ package com.ilmm.tunnel.tui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public final class TunnelTelemetry {
     Status status = Status.DISCONNECTED;
@@ -9,7 +10,7 @@ public final class TunnelTelemetry {
     double avgPingMs = 0;
     double[] rxSeries = new double[64];
     double[] txSeries = new double[64];
-    final List<ConnectionMetric> connections = new ArrayList<>();
+    final List<ConnectionMetric> connections = new CopyOnWriteArrayList<>();
 
     double totalBpsIn = 0;
     double totalBpsOut = 0;

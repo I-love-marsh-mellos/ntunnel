@@ -52,6 +52,25 @@ public class Server {
             @Override
             public void closed(String s) {
                 target.emit(new TunnelEvent.TunnelDisconnected(s));
+                target.emit(new TunnelEvent.TunnelDisconnected(s));
+                for (Map.Entry<Integer, Socket> entry : connections.entrySet()) {
+                    metrics.removeConn(entry.getKey());
+                    target.emit(new TunnelEvent.ConnectionClosed(entry.getKey(), TunnelEvent.Protocol.TCP));
+                    try {
+                        entry.getValue().close();
+                    } catch (IOException ignored) {}
+                }
+
+                for (Map.Entry<Integer, UdpSession> entry : udpSessions.entrySet()) {
+                    entry.getValue().socket.close();
+                    metrics.removeConn(entry.getKey());
+                    target.emit(new TunnelEvent.ConnectionClosed(entry.getKey(), TunnelEvent.Protocol.UDP));
+                }
+
+                udpSessions.clear();
+                reverseUdp.clear();
+                connections.clear();
+                pendingWrites.clear();
             }
         });
 
@@ -74,6 +93,7 @@ public class Server {
                     Socket s = connections.get(id);
                     if (s != null) flushPending(id, s);
                 }
+
                 case TCP_CLOSE -> {
                     Queue<byte[]> q = pendingWrites.remove(id);
                     Socket s = connections.remove(id);
@@ -107,7 +127,6 @@ public class Server {
         });
 
         shutdown.register(transport);
-        metrics.start();
     }
 
     void flushPending(int id, Socket s) {
