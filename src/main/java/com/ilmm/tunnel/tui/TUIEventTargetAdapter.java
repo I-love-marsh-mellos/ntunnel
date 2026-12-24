@@ -42,6 +42,7 @@ public class TUIEventTargetAdapter {
             }
             if (event instanceof TunnelEvent.PingUpdated e) {
                 telemetry.pingMs = e.rttMs();
+                telemetry.status = Status.CONNECTED;
             }
             if (event instanceof TunnelEvent.TunnelConnected e) {
                 telemetry.status = Status.CONNECTED;

@@ -17,7 +17,7 @@ public class Scrollbar {
             tg.setForegroundColor(thumbColor);
             tg.setBackgroundColor(trackColor);
             for (int i = 0; i < totalRows; i++) {
-                tg.setCharacter(col, startRow + i, '█');
+                tg.setCharacter(col, startRow + i, ' ');
             }
             return;
         }

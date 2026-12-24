@@ -175,8 +175,8 @@ public class TUI {
         tg.putString(2 + leftTitle.length() + 2 + telemetry.status.label.length(), topBorderRow, "] ");
 
         String pingText = String.format(Locale.US, "ping: %.1fms (avg %.1fms)", telemetry.pingMs, telemetry.avgPingMs);
-        int pingCol = Math.max(28, (width - pingText.length()) / 2);
-        if (pingCol + pingText.length() < width - 2) {
+        int pingCol = (width - pingText.length() - 4);
+        if (pingCol - 4 > width / 2) {
             tg.putString(pingCol, topBorderRow, " " + pingText + " ");
         }
 
@@ -300,7 +300,7 @@ public class TUI {
             int idx = series.length - totalSamples + i;
             double val = (idx >= 0) ? series[idx] : 0.0;
             double norm = Math.min(1.0, Math.max(0.0, val / maxVal));
-            heights[i] = (int) Math.round(norm * maxDots);
+            heights[i] = (int) Math.round(norm * maxDots) + 1;
         }
 
         String[] rows = BrailleUtil.spanFromHeights(graphWidth, graphHeight, heights).split("\n");
