@@ -1,13 +1,13 @@
 package com.ilmm.tunnel.tui;
 
-import com.googlecode.lanterna.Symbols;
-import com.googlecode.lanterna.TerminalSize;
-import com.googlecode.lanterna.TextColor;
+import com.googlecode.lanterna.*;
 import com.googlecode.lanterna.graphics.TextGraphics;
 import com.googlecode.lanterna.input.KeyStroke;
 import com.googlecode.lanterna.input.KeyType;
+import com.googlecode.lanterna.input.MouseAction;
 import com.googlecode.lanterna.screen.Screen;
 import com.googlecode.lanterna.terminal.DefaultTerminalFactory;
+import com.googlecode.lanterna.terminal.MouseCaptureMode;
 import com.ilmm.tunnel.EventTarget;
 
 import java.io.IOException;
@@ -39,14 +39,16 @@ public class TUI {
 
     public static void init(EventTarget target, String type) throws Exception {
         TUI.type = type;
-        Screen screen = new DefaultTerminalFactory().createScreen();
+        Screen screen = new DefaultTerminalFactory().setMouseCaptureMode(MouseCaptureMode.CLICK_RELEASE_DRAG_MOVE).createScreen();
         screen.startScreen();
         screen.setCursorPosition(null);
 
         TunnelTelemetry telemetry = new TunnelTelemetry();
         new TUIEventTargetAdapter(target, telemetry);
 
-        render(screen, telemetry);
+        MouseInputController inputController = new MouseInputController();
+
+        render(screen, telemetry, inputController);
 
         Thread main = new Thread(() -> {
             try (screen) {
@@ -56,7 +58,15 @@ public class TUI {
                     KeyStroke key = screen.pollInput();
                     boolean changed = false;
 
+                    inputController.beginFrame();
+
                     if (key != null) {
+                        inputController.input(key);
+
+                        if (key instanceof MouseAction) {
+                            changed = true;
+                        }
+
                         if (key.getKeyType() == KeyType.Character && key.getCharacter() != null) {
                             char ch = Character.toLowerCase(key.getCharacter());
                             if (ch == '1') {
@@ -101,7 +111,7 @@ public class TUI {
                     }
 
                     if (changed) {
-                        render(screen, telemetry);
+                        render(screen, telemetry, inputController);
                     }
 
                     Thread.sleep(20);
@@ -129,7 +139,7 @@ public class TUI {
         return values[(current.ordinal() - 1 + values.length) % values.length];
     }
 
-    private static void render(Screen screen, TunnelTelemetry telemetry) throws IOException {
+    private static void render(Screen screen, TunnelTelemetry telemetry, MouseInputController inputController) throws IOException {
         screen.clear();
         TextGraphics tg = screen.newTextGraphics();
         TerminalSize size = screen.getTerminalSize();
@@ -262,12 +272,45 @@ public class TUI {
         Scrollbar.drawScrollbar(tg, width - 2, listStartRow - 1, visibleRows, filtered.size(), scrollOffset, TextColor.ANSI.WHITE, TextColor.ANSI.BLACK);
 
         // Bottom border
-        String controls = "[1] All  [2] TCP  [3] UDP  [s] Sort";
-        tg.putString(2, bottomBorderRow, " " + controls + " ");
+        String[] buttons = new String[] {
+                "[1] All",
+                "[2] TCP",
+                "[3] UDP",
+                "[s] Sort"
+        };
+        int start = 2;
+        int length = 0;
+        System.out.println(inputController.getCurrentPosition());
+
+        for (String button : buttons) {
+            if (inputController.isHover(start + length, bottomBorderRow, button.length(), 1)) {
+                tg.setForegroundColor(TextColor.ANSI.CYAN);
+            }
+
+            if (inputController.wasPressed(start + length, bottomBorderRow, button.length(), 1)) {
+                if (button.equals(buttons[0])) {
+                    filter = ProtocolFilter.ALL;
+                    scrollOffset = 0;
+                } else if (button.equals(buttons[1])) {
+                    filter = ProtocolFilter.TCP;
+                    scrollOffset = 0;
+                } else if (button.equals(buttons[2])) {
+                    filter = ProtocolFilter.UDP;
+                    scrollOffset = 0;
+                } else if (button.equals(buttons[3])) {
+                    sortMode = nextSort(sortMode);
+                }
+            }
+
+            tg.putString(start + length, bottomBorderRow, " " + button + " ");
+            length += button.length() + 2;
+
+            tg.setForegroundColor(TextColor.ANSI.DEFAULT);
+        }
 
         String totalSummary = String.format(Locale.US, " Total: ↓ %s ↑ %s ", formatBps(totalIn), formatBps(totalOut));
         int totalCol = width - 2 - totalSummary.length();
-        int minTotalCol = 2 + controls.length() + 3;
+        int minTotalCol = 2 + length + 3;
         if (totalCol >= minTotalCol) {
             tg.putString(totalCol, bottomBorderRow, totalSummary);
         }

@@ -48,7 +48,7 @@ public class Tunnel {
         if (args.hasFlag("tui")) {
             TUI.init(target, mode);
             System.out.println("TUI Ready");
-//        } else {
+        } else {
             // Default subscriber: structured stdout logging
             target.subscribe(event -> {
                 String l = null;
