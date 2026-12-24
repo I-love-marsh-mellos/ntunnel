@@ -222,7 +222,11 @@ public class TUI {
                         scrollOffset = 0;
                         changed = true;
                     } else if (ch == 's') {
-                        sortMode = nextSort(sortMode);
+                        if (key.isShiftDown()) {
+                            sortMode = prevSort(sortMode);
+                        } else {
+                            sortMode = nextSort(sortMode);
+                        }
                         changed = true;
                     }
                 } else if (key.getKeyType() == KeyType.ArrowDown) {
@@ -258,6 +262,11 @@ public class TUI {
     private static SortMode nextSort(SortMode current) {
         SortMode[] values = SortMode.values();
         return values[(current.ordinal() + 1) % values.length];
+    }
+
+    private static SortMode prevSort(SortMode current) {
+        SortMode[] values = SortMode.values();
+        return values[(current.ordinal() - 1 + values.length) % values.length];
     }
 
     private static void render(Screen screen, TunnelTelemetry telemetry) throws IOException {
@@ -327,6 +336,10 @@ public class TUI {
         for (ConnectionMetric c : telemetry.connections) {
             if (c.proto == TCP) tcpCount++;
             if (c.proto == UDP) udpCount++;
+
+            if (filter.label.equalsIgnoreCase("tcp") && c.proto == UDP) continue;
+            if (filter.label.equalsIgnoreCase("udp") && c.proto == TCP) continue;
+
             filtered.add(c);
         }
 
