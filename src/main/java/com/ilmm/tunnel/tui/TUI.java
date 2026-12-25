@@ -234,9 +234,26 @@ public class TUI {
         }
 
         // Connection column header
-        String cols = String.format(Locale.US, "%-6s %-21s %-11s %-11s %-4s   %-10s",
-                "Protocol", "Remote Address", "BPS In", "BPS Out", "", "Age");
-        tg.putString(2, headerRow, truncate(cols, width - 5));
+        TableLayout layout = TableLayout.forWidth(width);
+        int tableStartX = 2;
+
+        int x = tableStartX;
+        tg.putString(x, headerRow, padOrTruncate("Protocol", layout.protoWidth()));
+        x += layout.protoWidth() + 1;
+
+        tg.putString(x, headerRow, padOrTruncate("Remote Address", layout.addrWidth()));
+        x += layout.addrWidth() + 1;
+
+        tg.putString(x, headerRow, padOrTruncate("BPS In", layout.bpsInWidth()));
+        x += layout.bpsInWidth() + 1;
+
+        tg.putString(x, headerRow, padOrTruncate("BPS Out", layout.bpsOutWidth()));
+        x += layout.bpsOutWidth() + 1;
+
+        x += layout.graphWidth() + 1;
+
+        tg.putString(x, headerRow, padOrTruncate("Age", layout.ageWidth()));
+
 
         double peakFlowBps = 1.0;
         for (ConnectionMetric c : telemetry.connections) {
@@ -251,20 +268,27 @@ public class TUI {
                 ConnectionMetric c = filtered.get(connIdx);
                 String miniGraph = renderFourCharBraille(c.historyIn, c.historyOut, peakFlowBps);
                 String age = formatAge(c.ageSeconds);
-                String line = String.format(Locale.US, "%-6s %-21s %-11s %-11s ",
-                        c.proto,
-                        truncate(c.remoteAddress, 21),
-                        formatBps(c.bpsIn),
-                        formatBps(c.bpsOut));
-                tg.putString(2, y, truncate(line, width - 20));
 
-                int graphCol = Math.min(width - 18, 2 + line.length());
+                int rowX = tableStartX;
+
+                tg.putString(rowX, y, padOrTruncate(String.valueOf(c.proto), layout.protoWidth()));
+                rowX += layout.protoWidth() + 1;
+
+                tg.putString(rowX, y, padOrTruncate(c.remoteAddress, layout.addrWidth()));
+                rowX += layout.addrWidth() + 1;
+
+                tg.putString(rowX, y, padOrTruncate(formatBps(c.bpsIn), layout.bpsInWidth()));
+                rowX += layout.bpsInWidth() + 1;
+
+                tg.putString(rowX, y, padOrTruncate(formatBps(c.bpsOut), layout.bpsOutWidth()));
+                rowX += layout.bpsOutWidth() + 1;
+
                 tg.setForegroundColor(TextColor.ANSI.GREEN);
-                tg.putString(graphCol, y, miniGraph);
+                tg.putString(rowX, y, padOrTruncate(miniGraph, layout.graphWidth()));
                 tg.setForegroundColor(TextColor.ANSI.DEFAULT);
+                rowX += layout.graphWidth() + 1;
 
-                int ageCol = Math.min(width - 12, graphCol + 6);
-                tg.putString(ageCol, y, truncate(age, 10));
+                tg.putString(rowX, y, padOrTruncate(age, layout.ageWidth()));
             }
         }
 
@@ -316,6 +340,15 @@ public class TUI {
         }
 
         screen.refresh();
+    }
+
+    private static String padOrTruncate(String value, int targetWidth) {
+        if (targetWidth <= 0) return "";
+        String s = value == null ? "" : value;
+        if (s.length() > targetWidth) {
+            return truncate(s, targetWidth);
+        }
+        return String.format(Locale.US, "%-" + targetWidth + "s", s);
     }
 
     private static void drawThroughputSection(TextGraphics tg, int x, int y, int width, String title, double currentBps, double[] series, TextColor color) {
