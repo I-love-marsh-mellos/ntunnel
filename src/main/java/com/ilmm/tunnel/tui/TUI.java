@@ -369,6 +369,10 @@ public class TUI {
                 tg.setForegroundColor(TextColor.ANSI.CYAN);
             }
 
+            if (button.equals(buttons[4])) {
+                if (infoScreen) tg.setForegroundColor(TextColor.ANSI.CYAN);
+            }
+
             if (inputController.wasPressed(start + length, bottomBorderRow, button.length(), 1)) {
                 if (button.equals(buttons[0])) {
                     filter = ProtocolFilter.ALL;
@@ -382,6 +386,7 @@ public class TUI {
                 } else if (button.equals(buttons[3])) {
                     sortMode = nextSort(sortMode);
                 } else if (button.equals(buttons[4])) {
+                    if (infoScreen) tg.setForegroundColor(TextColor.ANSI.CYAN);
                     infoScreen = !infoScreen;
                 }
             }
