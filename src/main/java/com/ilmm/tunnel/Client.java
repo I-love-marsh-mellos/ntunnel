@@ -56,7 +56,10 @@ public class Client {
             @Override
             public void opened(String s) {
                 target.emit(new TunnelEvent.TunnelConnected(s));
-                sendPacketTunnelServer(ROUTE_INFO, -1, localInfo.toBytes());
+                shutdown.start("route-info", () -> {
+                    Tunnel.sleep(2000);
+                    sendPacketTunnelServer(ROUTE_INFO, -1, localInfo.toBytes());
+                });
             }
 
             @Override
@@ -100,6 +103,11 @@ public class Client {
                     target.emit(new TunnelEvent.PingUpdated(lastRttMs));
                 }
                 return;
+            }
+
+            if (type == ROUTE_INFO) {
+                peerInfo = RouteInfo.fromBytes(data);
+                target.emit(new TunnelEvent.RouteInfoUpdated(localInfo, peerInfo));
             }
 
             if (id < 0) return;
@@ -162,11 +170,6 @@ public class Client {
 
                     metrics.removeConn(id);
                     target.emit(new TunnelEvent.ConnectionClosed(id, TunnelEvent.Protocol.UDP));
-                }
-
-                case ROUTE_INFO -> {
-                    peerInfo = RouteInfo.fromBytes(data);
-                    target.emit(new TunnelEvent.RouteInfoUpdated(localInfo, peerInfo));
                 }
             }
         });

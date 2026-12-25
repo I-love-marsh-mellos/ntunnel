@@ -9,6 +9,7 @@ import com.googlecode.lanterna.screen.Screen;
 import com.googlecode.lanterna.terminal.DefaultTerminalFactory;
 import com.googlecode.lanterna.terminal.MouseCaptureMode;
 import com.ilmm.tunnel.EventTarget;
+import com.ilmm.tunnel.RouteInfo;
 
 import java.io.IOException;
 import java.util.*;
@@ -21,7 +22,7 @@ public class TUI {
         BPS("bps"),
         IN("in"),
         OUT("out"),
-        REMOTE("remote"),
+        REMOTE("peer"),
         AGE("age");
 
         final String label;
@@ -317,7 +318,34 @@ public class TUI {
                 Scrollbar.drawScrollbarSimple(tg, width - 2, listStartRow - 1, visibleRows, filtered.size(), scrollOffset, TextColor.ANSI.WHITE, TextColor.ANSI.BLACK);
             }
         } else {
-            tg.putString(3, 3, "Route Info");
+            int startX = 3;
+            int startY = 3;
+
+            if (telemetry.localInfo == null || telemetry.peerInfo == null) {
+                tg.putString(startX, startY, "No Info / Not Connected");
+            } else {
+                boolean isServer = type.equalsIgnoreCase("server");
+
+                // Always render exposed endpoint as (server forward) -> local target (client service)
+                RouteInfo left = isServer ? telemetry.localInfo : telemetry.peerInfo;
+                RouteInfo right = isServer ? telemetry.peerInfo : telemetry.localInfo;
+
+                String leftHost = left.hostname + (isServer ? " (This Machine)" : "");
+                String leftIp = left.targetIpAndPort;
+
+                String rightHost = right.hostname + (isServer ? "" : " (This Machine)");
+                String rightIp = right.targetIpAndPort;
+
+                String arrow = " -> ";
+                int leftColWidth = Math.max(leftHost.length(), leftIp.length());
+
+                String h = String.format("%-" + leftColWidth + "s%" + arrow.length() + "s%s", leftHost, "", rightHost);
+                String s = String.format("%-" + leftColWidth + "s%s%s", leftIp, arrow, rightIp);
+
+                tg.putString(startX, startY, "Route Info");
+                tg.putString(startX, startY + 1, h);
+                tg.putString(startX, startY + 2, s);
+            }
         }
 
         // Bottom border
@@ -330,7 +358,6 @@ public class TUI {
         };
         int start = 2;
         int length = 0;
-        System.out.println(inputController.getCurrentPosition());
 
         for (String button : buttons) {
             if (inputController.isHover(start + length, bottomBorderRow, button.length(), 1)) {

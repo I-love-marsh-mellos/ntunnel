@@ -56,7 +56,10 @@ public class Server {
                 target.emit(new TunnelEvent.TunnelConnected(s));
                 allowConnections.set(true);
 
-                sendPacketTunnelClient(ROUTE_INFO, -1, localInfo.toBytes());
+                shutdown.start("route-info", () -> {
+                    Tunnel.sleep(2000);
+                    sendPacketTunnelClient(ROUTE_INFO, -1, localInfo.toBytes());
+                });
             }
 
             @Override
@@ -86,19 +89,26 @@ public class Server {
         });
 
         transport.onReceivePacket((type, id, data) -> {
-            switch (type) {
-                case PING -> {
-                    if (data != null && data.length >= 16) {
-                        long p = ByteBuffer.wrap(data).getLong(8);
-                        if (p != -1) {
-                            lastRttMs = p;
-                            target.emit(new TunnelEvent.PingUpdated(p));
-                        }
-
-                        sendPacketTunnelClient(PONG, id, data);
+            if (type == PING) {
+                if (data != null && data.length >= 16) {
+                    long p = ByteBuffer.wrap(data).getLong(8);
+                    if (p != -1) {
+                        lastRttMs = p;
+                        target.emit(new TunnelEvent.PingUpdated(p));
                     }
-                }
 
+                    sendPacketTunnelClient(PONG, id, data);
+                }
+            }
+
+            if (type == ROUTE_INFO) {
+                peerInfo = RouteInfo.fromBytes(data);
+                target.emit(new TunnelEvent.RouteInfoUpdated(localInfo, peerInfo));
+            }
+
+            if (id < 0) return;
+
+            switch (type) {
                 case TCP_DATA -> {
                     pendingWrites.computeIfAbsent(id, k -> new ConcurrentLinkedQueue<>()).add(data);
                     Socket s = connections.get(id);

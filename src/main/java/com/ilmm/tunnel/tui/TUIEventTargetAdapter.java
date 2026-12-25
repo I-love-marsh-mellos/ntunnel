@@ -56,6 +56,10 @@ public class TUIEventTargetAdapter {
                 telemetry.status.label = e.reason();
                 telemetry.status.color = TextColor.ANSI.YELLOW;
             }
+            if (event instanceof TunnelEvent.RouteInfoUpdated e) {
+                telemetry.localInfo = e.local();
+                telemetry.peerInfo = e.peer();
+            }
             if (event instanceof TunnelEvent.Error e) {
                 telemetry.status = Status.DISCONNECTED;
             }

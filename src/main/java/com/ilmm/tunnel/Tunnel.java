@@ -57,7 +57,7 @@ public class Tunnel {
         if (args.hasFlag("tui")) {
             TUI.init(target, mode);
             System.out.println("TUI Ready");
-        } else {
+//        } else {
             // Default subscriber: structured stdout logging
             target.subscribe(event -> {
                 String l = null;
@@ -79,6 +79,9 @@ public class Tunnel {
                 }
                 if (event instanceof TunnelEvent.Error e) {
                     l = "ERROR [" + e.context() + "] " + e.message();
+                }
+                if (event instanceof TunnelEvent.RouteInfoUpdated e) {
+                    l = "Peer info: " + e.peer().hostname + " : " + e.peer().targetIpAndPort;
                 }
 
                 if (event instanceof TunnelEvent.ExtraLogMessage) return;
@@ -164,6 +167,7 @@ public class Tunnel {
             case AUTH -> "AUTH";
             case AUTH_OK -> "AUTH_OK";
             case AUTH_FAIL -> "AUTH_FAIL";
+            case ROUTE_INFO -> "ROUTE_INFO";
             default -> "UNKNOWN(" + type + ")";
         };
     }

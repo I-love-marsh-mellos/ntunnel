@@ -1,5 +1,7 @@
 package com.ilmm.tunnel.tui;
 
+import com.ilmm.tunnel.RouteInfo;
+
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -13,6 +15,9 @@ public final class TunnelTelemetry {
 
     double totalBpsIn = 0;
     double totalBpsOut = 0;
+
+    public RouteInfo localInfo;
+    public RouteInfo peerInfo;
 
     void resizeBandwidthHistory(int size) {
         rxSeries = resizeRightAligned(rxSeries, size);

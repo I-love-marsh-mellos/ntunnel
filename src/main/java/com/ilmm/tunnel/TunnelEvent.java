@@ -20,7 +20,7 @@ sealed public interface TunnelEvent permits TunnelEvent.LogMessage, TunnelEvent.
     record PacketReceived(byte type, int id, int payloadBytes, int tunnelBytes) implements TunnelEvent {}
     record BandwidthTick(long tunnelBPSIn, long tunnelBPSOut, Map<Integer, ConnStats> conns, long deltaTime) implements TunnelEvent { }
     record PingUpdated(long rttMs) implements TunnelEvent {}
-    record RouteInfoUpdated(RouteInfo local, RouteInfo remote) implements TunnelEvent {}
+    record RouteInfoUpdated(RouteInfo local, RouteInfo peer) implements TunnelEvent {}
     record Error(String context, String message) implements TunnelEvent {}
     enum Protocol { TCP, UDP }
 }
