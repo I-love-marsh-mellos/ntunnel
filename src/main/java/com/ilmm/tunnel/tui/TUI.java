@@ -17,8 +17,6 @@ import static com.ilmm.tunnel.TunnelEvent.Protocol.TCP;
 import static com.ilmm.tunnel.TunnelEvent.Protocol.UDP;
 
 public class TUI {
-    private static String type;
-
     private enum SortMode {
         BPS("bps"),
         IN("in"),
@@ -33,12 +31,15 @@ public class TUI {
         }
     }
 
+    private static String type;
+    private static boolean infoScreen;
+
     private static ProtocolFilter filter = ProtocolFilter.ALL;
     private static SortMode sortMode = SortMode.BPS;
     private static int scrollOffset = 0;
 
     public static void init(EventTarget target, String type) throws Exception {
-        TUI.type = type;
+        TUI.type = type.replace("c", "C").replace("s", "S");
         Screen screen = new DefaultTerminalFactory().setMouseCaptureMode(MouseCaptureMode.CLICK_RELEASE_DRAG_MOVE).createScreen();
         screen.startScreen();
         screen.setCursorPosition(null);
@@ -88,6 +89,9 @@ public class TUI {
                                     sortMode = nextSort(sortMode);
                                 }
                                 changed = true;
+                            } else if (ch == 'i') {
+                                changed = true;
+                                infoScreen = !infoScreen;
                             }
                         } else if (key.getKeyType() == KeyType.ArrowDown) {
                             scrollOffset++;
@@ -171,10 +175,12 @@ public class TUI {
         tg.setCharacter(0, bottomBorderRow, Symbols.SINGLE_LINE_BOTTOM_LEFT_CORNER);
         tg.setCharacter(width - 1, bottomBorderRow, Symbols.SINGLE_LINE_BOTTOM_RIGHT_CORNER);
 
-        // horizontal divider between throughput and connections
-        tg.setCharacter(0, dividerRow, Symbols.SINGLE_LINE_T_RIGHT);
-        tg.drawLine(1, dividerRow, width - 2, dividerRow, Symbols.SINGLE_LINE_HORIZONTAL);
-        tg.setCharacter(width - 1, dividerRow, Symbols.SINGLE_LINE_T_LEFT);
+        if (!infoScreen) {
+            // horizontal divider between throughput and connections
+            tg.setCharacter(0, dividerRow, Symbols.SINGLE_LINE_T_RIGHT);
+            tg.drawLine(1, dividerRow, width - 2, dividerRow, Symbols.SINGLE_LINE_HORIZONTAL);
+            tg.setCharacter(width - 1, dividerRow, Symbols.SINGLE_LINE_T_LEFT);
+        }
 
         // Top border tunnel status and ping
         String leftTitle = " NTunnel " + type + " [";
@@ -190,123 +196,128 @@ public class TUI {
             tg.putString(pingCol, topBorderRow, " " + pingText + " ");
         }
 
-        // RX and TX sections
-        int innerWidth = width - 2;
-        int halfWidth = innerWidth / 2;
         double totalIn = telemetry.totalBpsIn;
         double totalOut = telemetry.totalBpsOut;
 
-        drawThroughputSection(tg, 2, 1, halfWidth - 1, "receive", totalIn, telemetry.rxSeries, TextColor.ANSI.CYAN);
-        drawThroughputSection(tg, 2 + halfWidth, 1, innerWidth - halfWidth - 1, "transmit", totalOut, telemetry.txSeries, TextColor.ANSI.MAGENTA);
+        if (!infoScreen) {
+            // RX and TX sections
+            int innerWidth = width - 2;
+            int halfWidth = innerWidth / 2;
 
-        // Filter and sort connections
-        List<ConnectionMetric> filtered = new ArrayList<>();
-        int tcpCount = 0;
-        int udpCount = 0;
-        for (ConnectionMetric c : telemetry.connections) {
-            if (c == null) {
-                telemetry.connections.remove(c);
-                continue;
+            drawThroughputSection(tg, 2, 1, halfWidth - 1, "receive", totalIn, telemetry.rxSeries, TextColor.ANSI.CYAN);
+            drawThroughputSection(tg, 2 + halfWidth, 1, innerWidth - halfWidth - 1, "transmit", totalOut, telemetry.txSeries, TextColor.ANSI.MAGENTA);
+
+            // Filter and sort connections
+            List<ConnectionMetric> filtered = new ArrayList<>();
+            int tcpCount = 0;
+            int udpCount = 0;
+            for (ConnectionMetric c : telemetry.connections) {
+                if (c == null) {
+                    telemetry.connections.remove(c);
+                    continue;
+                }
+
+                if (c.proto == TCP) tcpCount++;
+                if (c.proto == UDP) udpCount++;
+
+                if (filter.label.equalsIgnoreCase("tcp") && c.proto == UDP) continue;
+                if (filter.label.equalsIgnoreCase("udp") && c.proto == TCP) continue;
+
+                filtered.add(c);
             }
 
-            if (c.proto == TCP) tcpCount++;
-            if (c.proto == UDP) udpCount++;
+            filtered.sort(getComparator(sortMode));
 
-            if (filter.label.equalsIgnoreCase("tcp") && c.proto == UDP) continue;
-            if (filter.label.equalsIgnoreCase("udp") && c.proto == TCP) continue;
+            int maxScroll = Math.max(0, filtered.size() - visibleRows);
+            scrollOffset = Math.min(scrollOffset, maxScroll);
 
-            filtered.add(c);
-        }
+            // Divider label + controls
+            String connHeader = String.format(Locale.US, " Connections [%d active: %d TCP · %d UDP] ", telemetry.connections.size(), tcpCount, udpCount);
+            tg.putString(2, dividerRow, connHeader);
 
-        filtered.sort(getComparator(sortMode));
-
-        int maxScroll = Math.max(0, filtered.size() - visibleRows);
-        scrollOffset = Math.min(scrollOffset, maxScroll);
-
-        // Divider label + controls
-        String connHeader = String.format(Locale.US, " Connections [%d active: %d TCP · %d UDP] ", telemetry.connections.size(), tcpCount, udpCount);
-        tg.putString(2, dividerRow, connHeader);
-
-        String filterSort = String.format(Locale.US, " filter: [%s] ─ sort: [%s] ", filter.label, sortMode.label);
-        int fsCol = width - 2 - filterSort.length();
-        if (fsCol > 2 + connHeader.length()) {
-            tg.putString(fsCol, dividerRow, filterSort);
-        }
-
-        // Connection column header
-        TableLayout layout = TableLayout.forWidth(width);
-        int tableStartX = 2;
-
-        int x = tableStartX;
-        tg.putString(x, headerRow, padOrTruncate("Protocol", layout.protoWidth()));
-        x += layout.protoWidth() + 1;
-
-        tg.putString(x, headerRow, padOrTruncate("Remote Address", layout.addrWidth()));
-        x += layout.addrWidth() + 1;
-
-        tg.putString(x, headerRow, padOrTruncate("BPS In", layout.bpsInWidth()));
-        x += layout.bpsInWidth() + 1;
-
-        tg.putString(x, headerRow, padOrTruncate("BPS Out", layout.bpsOutWidth()));
-        x += layout.bpsOutWidth() + 1;
-
-        x += layout.graphWidth() + 1;
-
-        tg.putString(x, headerRow, padOrTruncate("Age", layout.ageWidth()));
-
-
-        double peakFlowBps = 1.0;
-        for (ConnectionMetric c : telemetry.connections) {
-            peakFlowBps = Math.max(peakFlowBps, c.peakBps());
-        }
-
-        boolean trueColor = ColorUtil.supportsTrueColor();
-        TextColor fadeTargetRgb = new TextColor.RGB(60, 60, 60);
-        TextColor normalRgb = new TextColor.RGB(220, 220, 220);
-
-        // Render visible connection rows
-        for (int rowIdx = 0; rowIdx < visibleRows; rowIdx++) {
-            int y = listStartRow + rowIdx;
-            int connIdx = scrollOffset + rowIdx;
-            if (connIdx < filtered.size()) {
-                ConnectionMetric c = filtered.get(connIdx);
-                String miniGraph = renderFourCharBraille(c.historyIn, c.historyOut, peakFlowBps);
-                String age = formatAge(c.ageSeconds);
-
-                double rowFade = computeRowFade(rowIdx, visibleRows, connIdx, filtered.size(), scrollOffset, maxScroll);
-                TextColor textColor = applyFade(normalRgb, fadeTargetRgb, rowFade, trueColor);
-                TextColor graphColor = applyFade(TextColor.ANSI.GREEN, fadeTargetRgb, rowFade, trueColor);
-
-                int rowX = tableStartX;
-
-                tg.setForegroundColor(textColor);
-                tg.putString(rowX, y, padOrTruncate(String.valueOf(c.proto), layout.protoWidth()));
-                rowX += layout.protoWidth() + 1;
-
-                tg.putString(rowX, y, padOrTruncate(c.remoteAddress, layout.addrWidth()));
-                rowX += layout.addrWidth() + 1;
-
-                tg.putString(rowX, y, padOrTruncate(formatBps(c.bpsIn), layout.bpsInWidth()));
-                rowX += layout.bpsInWidth() + 1;
-
-                tg.putString(rowX, y, padOrTruncate(formatBps(c.bpsOut), layout.bpsOutWidth()));
-                rowX += layout.bpsOutWidth() + 1;
-
-                tg.setForegroundColor(graphColor);
-                tg.putString(rowX, y, padOrTruncate(miniGraph, layout.graphWidth()));
-                rowX += layout.graphWidth() + 1;
-
-                tg.setForegroundColor(textColor);
-                tg.putString(rowX, y, padOrTruncate(age, layout.ageWidth()));
-                tg.setForegroundColor(TextColor.ANSI.DEFAULT);
+            String filterSort = String.format(Locale.US, " filter: [%s] ─ sort: [%s] ", filter.label, sortMode.label);
+            int fsCol = width - 2 - filterSort.length();
+            if (fsCol > 2 + connHeader.length()) {
+                tg.putString(fsCol, dividerRow, filterSort);
             }
-        }
 
-        // scrollbar inside the connections panel
-        if (TerminalCapabilities.isNotRawLinuxTTY()) {
-            Scrollbar.drawScrollbar(tg, width - 2, listStartRow - 1, visibleRows, filtered.size(), scrollOffset, TextColor.ANSI.WHITE, TextColor.ANSI.BLACK);
+            // Connection column header
+            TableLayout layout = TableLayout.forWidth(width);
+            int tableStartX = 2;
+
+            int x = tableStartX;
+            tg.putString(x, headerRow, padOrTruncate("Protocol", layout.protoWidth()));
+            x += layout.protoWidth() + 1;
+
+            tg.putString(x, headerRow, padOrTruncate("Remote Address", layout.addrWidth()));
+            x += layout.addrWidth() + 1;
+
+            tg.putString(x, headerRow, padOrTruncate("BPS In", layout.bpsInWidth()));
+            x += layout.bpsInWidth() + 1;
+
+            tg.putString(x, headerRow, padOrTruncate("BPS Out", layout.bpsOutWidth()));
+            x += layout.bpsOutWidth() + 1;
+
+            x += layout.graphWidth() + 1;
+
+            tg.putString(x, headerRow, padOrTruncate("Age", layout.ageWidth()));
+
+
+            double peakFlowBps = 1.0;
+            for (ConnectionMetric c : telemetry.connections) {
+                peakFlowBps = Math.max(peakFlowBps, c.peakBps());
+            }
+
+            boolean trueColor = ColorUtil.supportsTrueColor();
+            TextColor fadeTargetRgb = new TextColor.RGB(60, 60, 60);
+            TextColor normalRgb = new TextColor.RGB(220, 220, 220);
+
+            // Render visible connection rows
+            for (int rowIdx = 0; rowIdx < visibleRows; rowIdx++) {
+                int y = listStartRow + rowIdx;
+                int connIdx = scrollOffset + rowIdx;
+                if (connIdx < filtered.size()) {
+                    ConnectionMetric c = filtered.get(connIdx);
+                    String miniGraph = renderFourCharBraille(c.historyIn, c.historyOut, peakFlowBps);
+                    String age = formatAge(c.ageSeconds);
+
+                    double rowFade = computeRowFade(rowIdx, visibleRows, connIdx, filtered.size(), scrollOffset, maxScroll);
+                    TextColor textColor = applyFade(normalRgb, fadeTargetRgb, rowFade, trueColor);
+                    TextColor graphColor = applyFade(TextColor.ANSI.GREEN, fadeTargetRgb, rowFade, trueColor);
+
+                    int rowX = tableStartX;
+
+                    tg.setForegroundColor(textColor);
+                    tg.putString(rowX, y, padOrTruncate(String.valueOf(c.proto), layout.protoWidth()));
+                    rowX += layout.protoWidth() + 1;
+
+                    tg.putString(rowX, y, padOrTruncate(c.remoteAddress, layout.addrWidth()));
+                    rowX += layout.addrWidth() + 1;
+
+                    tg.putString(rowX, y, padOrTruncate(formatBps(c.bpsIn), layout.bpsInWidth()));
+                    rowX += layout.bpsInWidth() + 1;
+
+                    tg.putString(rowX, y, padOrTruncate(formatBps(c.bpsOut), layout.bpsOutWidth()));
+                    rowX += layout.bpsOutWidth() + 1;
+
+                    tg.setForegroundColor(graphColor);
+                    tg.putString(rowX, y, padOrTruncate(miniGraph, layout.graphWidth()));
+                    rowX += layout.graphWidth() + 1;
+
+                    tg.setForegroundColor(textColor);
+                    tg.putString(rowX, y, padOrTruncate(age, layout.ageWidth()));
+                    tg.setForegroundColor(TextColor.ANSI.DEFAULT);
+                }
+            }
+
+            // scrollbar inside the connections panel
+            if (TerminalCapabilities.isNotRawLinuxTTY()) {
+                Scrollbar.drawScrollbar(tg, width - 2, listStartRow - 1, visibleRows, filtered.size(), scrollOffset, TextColor.ANSI.WHITE, TextColor.ANSI.BLACK);
+            } else {
+                Scrollbar.drawScrollbarSimple(tg, width - 2, listStartRow - 1, visibleRows, filtered.size(), scrollOffset, TextColor.ANSI.WHITE, TextColor.ANSI.BLACK);
+            }
         } else {
-            Scrollbar.drawScrollbarSimple(tg, width - 2, listStartRow - 1, visibleRows, filtered.size(), scrollOffset, TextColor.ANSI.WHITE, TextColor.ANSI.BLACK);
+            tg.putString(3, 3, "Route Info");
         }
 
         // Bottom border
@@ -314,7 +325,8 @@ public class TUI {
                 "[1] All",
                 "[2] TCP",
                 "[3] UDP",
-                "[s] Sort"
+                "[s] Sort",
+                "[i] Info"
         };
         int start = 2;
         int length = 0;
@@ -337,6 +349,8 @@ public class TUI {
                     scrollOffset = 0;
                 } else if (button.equals(buttons[3])) {
                     sortMode = nextSort(sortMode);
+                } else if (button.equals(buttons[4])) {
+                    infoScreen = !infoScreen;
                 }
             }
 

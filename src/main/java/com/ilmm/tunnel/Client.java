@@ -35,6 +35,8 @@ public class Client {
     private static final int PING_INTERVAL_MS = 5000;
     private boolean tcpEnabled = false;
 
+    private RouteInfo peerInfo = null;
+
     public Client(TunnelDataChannel transport, InetSocketAddress local, EventTarget target) {
         this.transport = transport;
         this.local = local;
@@ -52,6 +54,7 @@ public class Client {
             @Override
             public void opened(String s) {
                 target.emit(new TunnelEvent.TunnelConnected(s));
+                sendPacketTunnelServer(ROUTE_INFO, -1, RouteInfo.toBytes(Tunnel.getHostname(), local.getHostString() + ":" + local.getPort()));
             }
 
             @Override
@@ -158,6 +161,8 @@ public class Client {
                     metrics.removeConn(id);
                     target.emit(new TunnelEvent.ConnectionClosed(id, TunnelEvent.Protocol.UDP));
                 }
+
+                case ROUTE_INFO -> peerInfo = RouteInfo.fromBytes(data);
             }
         });
 

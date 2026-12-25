@@ -2,8 +2,15 @@ package com.ilmm.tunnel;
 
 import com.ilmm.tunnel.tui.TUI;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.concurrent.TimeUnit;
 
 public class Tunnel {
     static final byte NEW_TCP = 1;
@@ -18,6 +25,8 @@ public class Tunnel {
     static final byte AUTH = 16;
     static final byte AUTH_OK = 17;
     static final byte AUTH_FAIL = 18;
+
+    static final byte ROUTE_INFO = 19;
 
     static final byte[] EMPTY_PACKET = new byte[0];
 
@@ -211,5 +220,32 @@ public class Tunnel {
         if (bytes < 1024) return bytes + "B";
         if (bytes < 1024 * 1024) return String.format("%.1fKB", bytes / 1024.0);
         return String.format("%.2fMB", bytes / (1024.0 * 1024));
+    }
+
+    public static String getHostname() {
+        try {
+            return InetAddress.getLocalHost().getHostName();
+        } catch (UnknownHostException e) {
+            try {
+                Process process = new ProcessBuilder("hostname").start();
+
+                if (!process.waitFor(2, TimeUnit.SECONDS)) {
+                    process.destroyForcibly();
+                    return "unknown-host";
+                }
+
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line = reader.readLine();
+                    if (line != null && !line.isBlank()) {
+                        return line.trim();
+                    }
+                }
+            } catch (IOException | InterruptedException ex) {
+                if (ex instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            return "unknown-host";
+        }
     }
 }

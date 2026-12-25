@@ -34,6 +34,8 @@ public class Server {
     private volatile long lastRttMs;
     private final AtomicBoolean allowConnections = new AtomicBoolean(false);
 
+    private RouteInfo peerInfo;
+
     public Server(TunnelDataChannel transport, InetSocketAddress forward, EventTarget target) {
         this.shutdown = new Shutdown();
         this.forward = forward;
@@ -50,6 +52,8 @@ public class Server {
             public void opened(String s) {
                 target.emit(new TunnelEvent.TunnelConnected(s));
                 allowConnections.set(true);
+
+                sendPacketTunnelClient(ROUTE_INFO, -1, RouteInfo.toBytes(Tunnel.getHostname(), forward.getHostString() + ":" + forward.getPort()));
             }
 
             @Override
@@ -129,6 +133,8 @@ public class Server {
                     metrics.removeConn(id);
                     target.emit(new TunnelEvent.ConnectionClosed(id, TunnelEvent.Protocol.UDP));
                 }
+
+                case ROUTE_INFO -> peerInfo = RouteInfo.fromBytes(data);
             }
         });
 
