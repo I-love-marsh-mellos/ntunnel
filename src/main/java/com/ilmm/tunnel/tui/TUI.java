@@ -260,6 +260,10 @@ public class TUI {
             peakFlowBps = Math.max(peakFlowBps, c.peakBps());
         }
 
+        boolean trueColor = ColorUtil.supportsTrueColor();
+        TextColor fadeTargetRgb = new TextColor.RGB(60, 60, 60);
+        TextColor normalRgb = new TextColor.RGB(220, 220, 220);
+
         // Render visible connection rows
         for (int rowIdx = 0; rowIdx < visibleRows; rowIdx++) {
             int y = listStartRow + rowIdx;
@@ -269,8 +273,13 @@ public class TUI {
                 String miniGraph = renderFourCharBraille(c.historyIn, c.historyOut, peakFlowBps);
                 String age = formatAge(c.ageSeconds);
 
+                double rowFade = computeRowFade(rowIdx, visibleRows, connIdx, filtered.size(), scrollOffset, maxScroll);
+                TextColor textColor = applyFade(normalRgb, fadeTargetRgb, rowFade, trueColor);
+                TextColor graphColor = applyFade(TextColor.ANSI.GREEN, fadeTargetRgb, rowFade, trueColor);
+
                 int rowX = tableStartX;
 
+                tg.setForegroundColor(textColor);
                 tg.putString(rowX, y, padOrTruncate(String.valueOf(c.proto), layout.protoWidth()));
                 rowX += layout.protoWidth() + 1;
 
@@ -283,12 +292,13 @@ public class TUI {
                 tg.putString(rowX, y, padOrTruncate(formatBps(c.bpsOut), layout.bpsOutWidth()));
                 rowX += layout.bpsOutWidth() + 1;
 
-                tg.setForegroundColor(TextColor.ANSI.GREEN);
+                tg.setForegroundColor(graphColor);
                 tg.putString(rowX, y, padOrTruncate(miniGraph, layout.graphWidth()));
-                tg.setForegroundColor(TextColor.ANSI.DEFAULT);
                 rowX += layout.graphWidth() + 1;
 
+                tg.setForegroundColor(textColor);
                 tg.putString(rowX, y, padOrTruncate(age, layout.ageWidth()));
+                tg.setForegroundColor(TextColor.ANSI.DEFAULT);
             }
         }
 
@@ -349,6 +359,61 @@ public class TUI {
             return truncate(s, targetWidth);
         }
         return String.format(Locale.US, "%-" + targetWidth + "s", s);
+    }
+
+    private static final int MAX_FADE_ROWS = 2;
+
+    private static double smoothstep(double x) {
+        double t = Math.max(0.0, Math.min(1.0, x));
+        return t * t * (3.0 - 2.0 * t);
+        // x^2 * (3 - 2x)
+    }
+
+    private static double computeRowFade(int rowIdx, int visibleRows, int connIdx, int totalFilteredCount, int scrollOffset, int maxScroll) {
+        if (connIdx == 0 || connIdx == totalFilteredCount - 1) {
+            return 0.0;
+        }
+
+        int rowsScrolledFromTop = Math.max(0, scrollOffset);
+        int rowsRemainingBelow = Math.max(0, maxScroll - scrollOffset);
+
+        int layoutCap = Math.max(0, (visibleRows - 3) / 2);
+        double fade = 0.0;
+
+        int activeTopDepth = Math.min(MAX_FADE_ROWS, Math.min(layoutCap, rowsScrolledFromTop));
+        if (activeTopDepth > 0 && rowIdx <= activeTopDepth) {
+            double scrollRamp = (double) activeTopDepth / MAX_FADE_ROWS;
+            double proximity = (double) (activeTopDepth + 1 - rowIdx) / (activeTopDepth + 1);
+            double topFade = smoothstep(proximity) * (0.45 + 0.55 * scrollRamp);
+            fade = Math.max(fade, topFade);
+        }
+
+        int distFromBottomEdge = (visibleRows - 1) - rowIdx;
+        int activeBottomDepth = Math.min(MAX_FADE_ROWS, Math.min(layoutCap, rowsRemainingBelow));
+        if (activeBottomDepth > 0 && distFromBottomEdge <= activeBottomDepth) {
+            double scrollRamp = (double) activeBottomDepth / MAX_FADE_ROWS;
+            double proximity = (double) (activeBottomDepth + 1 - distFromBottomEdge) / (activeBottomDepth + 1);
+            double bottomFade = smoothstep(proximity) * (0.45 + 0.55 * scrollRamp);
+            fade = Math.max(fade, bottomFade);
+        }
+
+        return Math.max(0.0, Math.min(1.0, fade));
+    }
+
+    private static TextColor applyFade(TextColor baseColor, TextColor fadeTargetRgb, double fade, boolean trueColor) {
+        if (fade <= 0.0) {
+            return baseColor;
+        }
+
+        if (trueColor) {
+            return ColorUtil.lerpTextColor(baseColor, fadeTargetRgb, fade);
+        } else {
+            // ANSI
+            if (fade >= 0.45) {
+                return TextColor.ANSI.BLACK_BRIGHT;
+            }
+            return baseColor;
+        }
     }
 
     private static void drawThroughputSection(TextGraphics tg, int x, int y, int width, String title, double currentBps, double[] series, TextColor color) {
