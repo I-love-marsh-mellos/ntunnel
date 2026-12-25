@@ -36,15 +36,17 @@ public class Client {
     private boolean tcpEnabled = false;
 
     private RouteInfo peerInfo = null;
+    private final RouteInfo localInfo;
 
     public Client(TunnelDataChannel transport, InetSocketAddress local, EventTarget target) {
-        this.transport = transport;
+        this.shutdown = new Shutdown();
         this.local = local;
+        this.transport = transport;
         this.target = target;
         this.metrics = new Metrics(target);
-        this.shutdown = new Shutdown();
-
         metrics.start();
+
+        this.localInfo = new RouteInfo(getHostname(), local.getHostString() + ":" + local.getPort());
 
         transport.setTarget(target);
         transport.setMetrics(metrics);
@@ -54,7 +56,7 @@ public class Client {
             @Override
             public void opened(String s) {
                 target.emit(new TunnelEvent.TunnelConnected(s));
-                sendPacketTunnelServer(ROUTE_INFO, -1, RouteInfo.toBytes(Tunnel.getHostname(), local.getHostString() + ":" + local.getPort()));
+                sendPacketTunnelServer(ROUTE_INFO, -1, localInfo.toBytes());
             }
 
             @Override
@@ -162,7 +164,10 @@ public class Client {
                     target.emit(new TunnelEvent.ConnectionClosed(id, TunnelEvent.Protocol.UDP));
                 }
 
-                case ROUTE_INFO -> peerInfo = RouteInfo.fromBytes(data);
+                case ROUTE_INFO -> {
+                    peerInfo = RouteInfo.fromBytes(data);
+                    target.emit(new TunnelEvent.RouteInfoUpdated(localInfo, peerInfo));
+                }
             }
         });
 

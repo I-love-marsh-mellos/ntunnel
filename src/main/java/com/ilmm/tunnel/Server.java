@@ -34,16 +34,19 @@ public class Server {
     private volatile long lastRttMs;
     private final AtomicBoolean allowConnections = new AtomicBoolean(false);
 
-    private RouteInfo peerInfo;
+    private RouteInfo peerInfo = null;
+    private final RouteInfo localInfo;
 
     public Server(TunnelDataChannel transport, InetSocketAddress forward, EventTarget target) {
         this.shutdown = new Shutdown();
         this.forward = forward;
+        this.transport = transport;
         this.target = target;
         this.metrics = new Metrics(target);
         metrics.start();
 
-        this.transport = transport;
+        this.localInfo = new RouteInfo(getHostname(), forward.getHostString() + ":" + forward.getPort());
+
         transport.setTarget(target);
         transport.setMetrics(metrics);
 
@@ -53,7 +56,7 @@ public class Server {
                 target.emit(new TunnelEvent.TunnelConnected(s));
                 allowConnections.set(true);
 
-                sendPacketTunnelClient(ROUTE_INFO, -1, RouteInfo.toBytes(Tunnel.getHostname(), forward.getHostString() + ":" + forward.getPort()));
+                sendPacketTunnelClient(ROUTE_INFO, -1, localInfo.toBytes());
             }
 
             @Override
@@ -134,7 +137,10 @@ public class Server {
                     target.emit(new TunnelEvent.ConnectionClosed(id, TunnelEvent.Protocol.UDP));
                 }
 
-                case ROUTE_INFO -> peerInfo = RouteInfo.fromBytes(data);
+                case ROUTE_INFO -> {
+                    peerInfo = RouteInfo.fromBytes(data);
+                    target.emit(new TunnelEvent.RouteInfoUpdated(localInfo, peerInfo));
+                }
             }
         });
 
@@ -158,6 +164,13 @@ public class Server {
             try {
                 s.close();
             } catch (IOException ignored) {}
+
+            connections.remove(id);
+            pendingWrites.remove(id);
+            target.logExtra("Connection closed #" + id);
+            metrics.removeConn(id);
+            target.emit(new TunnelEvent.ConnectionClosed(id, TunnelEvent.Protocol.TCP));
+            sendPacketTunnelClient(TCP_CLOSE, id, EMPTY_PACKET);
         }
     }
 
