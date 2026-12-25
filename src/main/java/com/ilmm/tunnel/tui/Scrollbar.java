@@ -80,4 +80,46 @@ public class Scrollbar {
         tg.setBackgroundColor(trackColor);
         tg.setForegroundColor(thumbColor);
     }
+
+    public static void drawScrollbarSimple(TextGraphics tg, int col, int startRow, int height, int totalItems, int offset, TextColor thumbColor, TextColor trackColor) {
+        if (height < 0) return;
+
+        int totalRows = height + 1;
+
+        if (totalItems <= totalRows) {
+            tg.setForegroundColor(thumbColor);
+            tg.setBackgroundColor(trackColor);
+            for (int i = 0; i < totalRows; i++) {
+                tg.setCharacter(col, startRow + i, ' ');
+            }
+            return;
+        }
+
+        tg.setForegroundColor(thumbColor);
+        tg.setBackgroundColor(trackColor);
+
+        if (totalRows < 3) {
+            tg.setCharacter(col, startRow, '↑');
+            if (totalRows == 2) {
+                tg.setCharacter(col, startRow + 1, '↓');
+            }
+            return;
+        }
+
+        tg.setCharacter(col, startRow, '↑');
+        tg.setCharacter(col, startRow + height, '↓');
+
+        int trackStart = startRow + 1;
+        int trackHeight = totalRows - 2;
+
+        int maxOffset = Math.max(1, totalItems - totalRows);
+        float progress = (float) offset / (float) maxOffset;
+        int trackOffset = Math.round(progress * (trackHeight - 1));
+        trackOffset = Math.max(0, Math.min(trackHeight - 1, trackOffset));
+
+        tg.setCharacter(col, trackStart + trackOffset, '█');
+
+        tg.setBackgroundColor(trackColor);
+        tg.setForegroundColor(thumbColor);
+    }
 }

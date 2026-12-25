@@ -303,7 +303,11 @@ public class TUI {
         }
 
         // scrollbar inside the connections panel
-        Scrollbar.drawScrollbar(tg, width - 2, listStartRow - 1, visibleRows, filtered.size(), scrollOffset, TextColor.ANSI.WHITE, TextColor.ANSI.BLACK);
+        if (TerminalCapabilities.isNotRawLinuxTTY()) {
+            Scrollbar.drawScrollbar(tg, width - 2, listStartRow - 1, visibleRows, filtered.size(), scrollOffset, TextColor.ANSI.WHITE, TextColor.ANSI.BLACK);
+        } else {
+            Scrollbar.drawScrollbarSimple(tg, width - 2, listStartRow - 1, visibleRows, filtered.size(), scrollOffset, TextColor.ANSI.WHITE, TextColor.ANSI.BLACK);
+        }
 
         // Bottom border
         String[] buttons = new String[] {

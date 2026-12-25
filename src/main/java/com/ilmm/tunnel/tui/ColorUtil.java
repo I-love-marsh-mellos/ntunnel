@@ -3,6 +3,8 @@ package com.ilmm.tunnel.tui;
 import com.googlecode.lanterna.TextColor;
 
 public class ColorUtil {
+    private ColorUtil () {};
+
     public static boolean supportsTrueColor() {
         // Windows Terminal and conhost.exe support true color since Windows 10
         String os = System.getProperty("os.name", "");

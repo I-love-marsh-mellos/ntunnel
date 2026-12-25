@@ -1,6 +1,8 @@
 package com.ilmm.tunnel.tui;
 
 public class BrailleUtil {
+    private BrailleUtil () {};
+
     // bottom up bitmasks for a 2x4 Braille cell (0 to 4 dots per column)
     private static final int[] LEFT_BITS  = {0x00, 0x40, 0x44, 0x46, 0x47};
     private static final int[] RIGHT_BITS = {0x00, 0x80, 0xA0, 0xB0, 0xB8};
