@@ -318,11 +318,12 @@ public class TUI {
                 Scrollbar.drawScrollbarSimple(tg, width - 2, listStartRow - 1, visibleRows, filtered.size(), scrollOffset, TextColor.ANSI.WHITE, TextColor.ANSI.BLACK);
             }
         } else {
-            int startX = 3;
+            int startX = width / 2;
             int startY = 3;
 
             if (telemetry.localInfo == null || telemetry.peerInfo == null) {
-                tg.putString(startX, startY, "No Info / Not Connected");
+                String msg = "No Info / Not Connected";
+                tg.putString(startX - msg.length() / 2, startY, msg);
             } else {
                 boolean isServer = type.equalsIgnoreCase("server");
 
@@ -336,15 +337,19 @@ public class TUI {
                 String rightHost = right.hostname + (isServer ? "" : " (This Machine)");
                 String rightIp = right.targetIpAndPort;
 
-                String arrow = " -> ";
+                String arrow = "  ->  ";
                 int leftColWidth = Math.max(leftHost.length(), leftIp.length());
+                int rightColWidth = Math.max(rightHost.length(), rightIp.length());
 
-                String h = String.format("%-" + leftColWidth + "s%" + arrow.length() + "s%s", leftHost, "", rightHost);
-                String s = String.format("%-" + leftColWidth + "s%s%s", leftIp, arrow, rightIp);
+                String format = "%-" + leftColWidth + "s%s%-" + rightColWidth + "s";
 
-                tg.putString(startX, startY, "Route Info");
-                tg.putString(startX, startY + 1, h);
-                tg.putString(startX, startY + 2, s);
+                String h = String.format(format, leftHost, " ".repeat(arrow.length()), rightHost);
+                String s = String.format(format, leftIp, arrow, rightIp);
+
+                String msg = "Route Info";
+                tg.putString(startX - msg.length() / 2, startY, msg);
+                tg.putString(startX - h.length() / 2, startY + 1, h);
+                tg.putString(startX - s.length() / 2, startY + 2, s);
             }
         }
 
