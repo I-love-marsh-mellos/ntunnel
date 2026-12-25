@@ -35,21 +35,36 @@ public class Tunnel {
 
         String mode = args.getFlag("mode");
         String type = args.getFlag("type", "tcp");
+        String tunnel = args.getFlag("tunnel", "reverse").toLowerCase();
 
         if (mode == null) {
             System.out.println("""
-                    --type={tcp|udp|tcp+udp}
-                    --mode={server|client}
-                    --key=encryption_key
-                                                            
-                    Server flags:
-                        --comm=<bind_ip>:<bind_port>      tunnel control channel
-                        --forward=<bind_ip>:<bind_port>   port exposed to the internet
-                                                                                                                            
-                    Client flags:
-                        --host=<host_ip>:<host_port>      tunnel server address
-                        --local=<target_ip>:<target_port> local service to forward
-                    """);
+                --type={tcp|udp|tcp+udp}          protocol type (default: tcp)
+                --mode={server|client}            node role
+                --tunnel={reverse|normal}         tunnel direction (default: reverse)
+                --key=encryption_key              optional shared encryption key
+
+                Reverse tunnel (server exposes port, client provides local service):
+                  Server:
+                    --comm=<bind_ip>:<bind_port>      tunnel control channel
+                    --forward=<bind_ip>:<bind_port>   port exposed to incoming connections
+                  Client:
+                    --host=<host_ip>:<host_port>      tunnel server address
+                    --local=<target_ip>:<target_port> local service to reach
+
+                Normal tunnel (client exposes local port, server reaches target service):
+                  Server:
+                    --comm=<bind_ip>:<bind_port>      tunnel control channel
+                    --local=<target_ip>:<target_port> target service to connect to
+                  Client:
+                    --host=<host_ip>:<host_port>      tunnel server address
+                    --forward=<bind_ip>:<bind_port>   local port to listen on and forward
+                """);
+            return;
+        }
+
+        if (!tunnel.equals("reverse") && !tunnel.equals("normal")) {
+            System.err.println("Unknown tunnel mode '" + tunnel + "' (expected 'reverse' or 'normal')");
             return;
         }
 
@@ -95,39 +110,68 @@ public class Tunnel {
         }
 
         String key = args.getFlag("key");
+        Crypto crypto = (key != null) ? new Crypto(key) : null;
 
         if (mode.equalsIgnoreCase("server")) {
-            if (!args.hasFlag("forward") || !args.hasFlag("comm")) {
-                System.err.println("server requires --forward and --comm");
+            if (!args.hasFlag("comm")) {
+                System.err.println("server requires --comm");
                 return;
             }
-            InetSocketAddress forwardAdr = parseAddress(args.getFlag("forward"), true);
             InetSocketAddress commAdr = parseAddress(args.getFlag("comm"), true);
 
-            Crypto crypto = null;
-            if (key != null) crypto = new Crypto(key);
-            Server server = new Server(new ServerTunnelConnection(commAdr, crypto), forwardAdr, target);
+            if (tunnel.equals("reverse")) {
+                if (!args.hasFlag("forward")) {
+                    System.err.println("reverse server requires --forward");
+                    return;
+                }
+                InetSocketAddress forwardAdr = parseAddress(args.getFlag("forward"), true);
 
-            if (type.contains("tcp")) {
-                server.startTcp();
-            }
-            if (type.contains("udp")) {
-                server.startUdp();
+                // Reverse: Server binds forwardAdr and asks Client to connect to its local service
+                Server server = new Server(new ServerTunnelConnection(commAdr, crypto), forwardAdr, target);
+                if (type.contains("tcp")) server.startTcp();
+                if (type.contains("udp")) server.startUdp();
+            } else {
+                if (!args.hasFlag("local")) {
+                    System.err.println("normal server requires --local");
+                    return;
+                }
+                InetSocketAddress localAdr = parseAddress(args.getFlag("local"), false);
+
+                // Normal: Server connects out to localAdr using ClientTunnelConnection semantics
+                Server server = new Server(new ClientTunnelConnection(commAdr, crypto), localAdr, target);
+                if (type.contains("tcp")) server.startTcp();
+                if (type.contains("udp")) server.startUdp();
             }
         } else if (mode.equalsIgnoreCase("client")) {
-            if (!args.hasFlag("host") || !args.hasFlag("local")) {
-                System.err.println("client requires --host and --local");
+            if (!args.hasFlag("host")) {
+                System.err.println("client requires --host");
                 return;
             }
-
             InetSocketAddress hostAdr = parseAddress(args.getFlag("host"), false);
-            InetSocketAddress localAdr = parseAddress(args.getFlag("local"), false);
 
-            Crypto crypto = null;
-            if (key != null) crypto = new Crypto(key);
-            Client client = new Client(new ClientTunnelConnection(hostAdr, crypto), localAdr, target);
-            if (type.contains("tcp")) client.startTcp();
-            if (type.contains("udp")) client.startUdp();
+            if (tunnel.equals("reverse")) {
+                if (!args.hasFlag("local")) {
+                    System.err.println("reverse client requires --local");
+                    return;
+                }
+                InetSocketAddress localAdr = parseAddress(args.getFlag("local"), false);
+
+                // Reverse: Client connects to hostAdr and forwards to localAdr
+                Client client = new Client(new ClientTunnelConnection(hostAdr, crypto), localAdr, target);
+                if (type.contains("tcp")) client.startTcp();
+                if (type.contains("udp")) client.startUdp();
+            } else {
+                if (!args.hasFlag("forward")) {
+                    System.err.println("normal client requires --forward");
+                    return;
+                }
+                InetSocketAddress forwardAdr = parseAddress(args.getFlag("forward"), true);
+
+                // Normal: Client binds forwardAdr and sends traffic over the tunnel to hostAdr
+                Client client = new Client(new ServerTunnelConnection(hostAdr, crypto), forwardAdr, target);
+                if (type.contains("tcp")) client.startTcp();
+                if (type.contains("udp")) client.startUdp();
+            }
         } else {
             System.out.println("Unknown mode '" + mode + "'");
         }
