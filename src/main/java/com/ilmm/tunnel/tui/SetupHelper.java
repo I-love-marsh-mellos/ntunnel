@@ -451,7 +451,6 @@ public class SetupHelper {
     }
 
     public static void main(String[] args) throws IOException {
-        System.out.println(getApplicationPath());
-//        init();
+        init();
     }
 }
