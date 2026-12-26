@@ -12,6 +12,8 @@ import com.googlecode.lanterna.terminal.DefaultTerminalFactory;
 import com.googlecode.lanterna.terminal.MouseCaptureMode;
 
 import java.io.IOException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -259,6 +261,9 @@ public class SetupHelper {
         }
 
         String cmd = generated.isEmpty() ? "(Missing fields)" : generated;
+
+        if (!generated.isEmpty()) ClipboardCopy.setClipboard(generated);
+
         int cmdY = cmdDivider + 1;
         tg.setForegroundColor(generated.isEmpty() ? TextColor.ANSI.BLACK_BRIGHT : TextColor.ANSI.RED);
         for (String line : wrap(cmd, Math.max(10, width - 6))) {
@@ -392,7 +397,8 @@ public class SetupHelper {
         String key = keyInput.getValue().trim();
         if (!key.isEmpty()) sb.append(" --key=\"").append(TextUtils.escapeForShell(key)).append('"');
         if (tuiEnabled) sb.append(" --tui");
-        return sb.toString();
+
+        return getApplicationPath() + " " + sb;
     }
 
     private String protoName() {
@@ -434,7 +440,18 @@ public class SetupHelper {
         return lines;
     }
 
+    public static String getApplicationPath() {
+        try {
+            Path jarPath = Paths.get(SetupHelper.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            String javaExePath = ProcessHandle.current().info().command().orElseThrow(() -> new IllegalStateException("Could not determine JVM executable path"));
+            return javaExePath + " -jar " + jarPath;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     public static void main(String[] args) throws IOException {
-        init();
+        System.out.println(getApplicationPath());
+//        init();
     }
 }
