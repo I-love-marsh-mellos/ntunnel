@@ -56,53 +56,58 @@ public class TextInput {
                     value.insert(cursor, ch);
                     cursor++;
                     return true;
-                } else {
-                    System.out.println(ch);
                 }
             }
             return false;
         }
 
         switch (type) {
-            case Backspace:
+            case Backspace -> {
                 if (cursor > 0) {
                     value.deleteCharAt(cursor - 1);
                     cursor--;
                     return true;
                 }
                 return false;
-            case Delete:
+            }
+            case Delete -> {
                 if (cursor < value.length()) {
                     value.deleteCharAt(cursor);
                     return true;
                 }
                 return false;
-            case ArrowLeft:
+            }
+            case ArrowLeft -> {
                 if (cursor > 0) {
                     cursor--;
                     return true;
                 }
                 return false;
-            case ArrowRight:
+            }
+            case ArrowRight -> {
                 if (cursor < value.length()) {
                     cursor++;
                     return true;
                 }
                 return false;
-            case Home:
+            }
+            case Home -> {
                 if (cursor != 0) {
                     cursor = 0;
                     return true;
                 }
                 return false;
-            case End:
+            }
+            case End -> {
                 if (cursor != value.length()) {
                     cursor = value.length();
                     return true;
                 }
                 return false;
-            default:
+            }
+            default -> {
                 return false;
+            }
         }
     }
 

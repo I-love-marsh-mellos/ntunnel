@@ -16,6 +16,8 @@ import java.util.*;
 
 import static com.ilmm.tunnel.TunnelEvent.Protocol.TCP;
 import static com.ilmm.tunnel.TunnelEvent.Protocol.UDP;
+import static com.ilmm.tunnel.tui.TextUtils.padOrTruncate;
+import static com.ilmm.tunnel.tui.TextUtils.truncate;
 
 public class TUI {
     private enum SortMode {
@@ -348,7 +350,7 @@ public class TUI {
         }
 
         // Bottom border
-        String[] buttons = new String[] {
+        String[] buttons = new String[]{
                 "[1] All",
                 "[2] TCP",
                 "[3] UDP",
@@ -400,15 +402,6 @@ public class TUI {
         }
 
         screen.refresh();
-    }
-
-    private static String padOrTruncate(String value, int targetWidth) {
-        if (targetWidth <= 0) return "";
-        String s = value == null ? "" : value;
-        if (s.length() > targetWidth) {
-            return truncate(s, targetWidth);
-        }
-        return String.format(Locale.US, "%-" + targetWidth + "s", s);
     }
 
     private static final int MAX_FADE_ROWS = 2;
@@ -542,12 +535,5 @@ public class TUI {
         if (mins < 60) return mins + "m" + String.format(Locale.US, "%02ds", rem);
         long hours = mins / 60;
         return hours + "h" + (mins % 60) + "m";
-    }
-
-    private static String truncate(String s, int maxLen) {
-        if (maxLen <= 0) return "";
-        if (s.length() <= maxLen) return s;
-        if (maxLen == 1) return s.substring(0, 1);
-        return s.substring(0, maxLen - 1) + "…";
     }
 }
