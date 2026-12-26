@@ -71,6 +71,10 @@ public class SetupHelper {
                     continue;
                 }
 
+                if (isCtrlC(key)) {
+                    break;
+                }
+
                 Field current = fields.get(focus);
                 if (current.kind == FieldKind.OPTION) {
                     if (isLeft(key)) {
@@ -108,6 +112,11 @@ public class SetupHelper {
             }
         } finally {
             screen.stopScreen();
+            if (!generated.isEmpty()) {
+                System.out.println(generated);
+            } else {
+                System.out.println("No command was generated");
+            }
         }
     }
 
@@ -117,7 +126,7 @@ public class SetupHelper {
             case "tunnel" -> reverseTunnel = field.optionIndex == 0;
             case "proto" -> protoIndex = field.optionIndex;
             case "tui" -> tuiEnabled = field.optionIndex == 1;
-            default -> { }
+            default -> {}
         }
     }
 
@@ -272,7 +281,7 @@ public class SetupHelper {
         }
         tg.setForegroundColor(TextColor.ANSI.DEFAULT);
 
-        String controls = " [←/→] Change ";
+        String controls = " [←/→] Change  [Ctrl+C] Quit and print command ";
         tg.putString(2, height - 1, TextUtils.padOrTruncate(controls, Math.max(0, width - 4)));
 
         screen.refresh();
@@ -407,6 +416,10 @@ public class SetupHelper {
             case 1 -> "udp";
             default -> "tcp+udp";
         };
+    }
+
+    private static boolean isCtrlC(KeyStroke key) {
+        return key.getKeyType() == KeyType.Character && key.getCharacter().equals('c') && key.isCtrlDown();
     }
 
     private static boolean isLeft(KeyStroke key) {
