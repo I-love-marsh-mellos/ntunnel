@@ -48,6 +48,14 @@ public class SetupHelper {
         localInput.setAllowedCharacters("[0-9.:a-zA-Z]");
         keyInput.setAllowedCharacters("[a-zA-Z0-9._:@+,/-]");
 
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            if (!generated.isEmpty()) {
+                System.out.println(generated);
+            } else {
+                System.out.println("No command was generated");
+            }
+        }));
+
         try {
             while (true) {
                 List<Field> fields = buildFields();
@@ -112,11 +120,6 @@ public class SetupHelper {
             }
         } finally {
             screen.stopScreen();
-            if (!generated.isEmpty()) {
-                System.out.println(generated);
-            } else {
-                System.out.println("No command was generated");
-            }
         }
     }
 

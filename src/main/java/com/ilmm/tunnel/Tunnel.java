@@ -67,7 +67,7 @@ public class Tunnel {
                         --forward=<bind_ip>:<bind_port>   local port to listen on and forward
                         
                     Setup
-                      --setup
+                      --setup                             run the setup helper
                     """);
             return;
         }
