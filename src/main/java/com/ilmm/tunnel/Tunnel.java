@@ -34,7 +34,7 @@ public class Tunnel {
     public static void main(String[] a) throws Exception {
         ArgParser args = new ArgParser(a);
 
-        if (args.hasFlag("setup")) {
+        if (args.hasFlag("setup") || args.getPositionalArgs().contains("setup")) {
             SetupHelper.init();
             return;
         }
@@ -44,28 +44,31 @@ public class Tunnel {
         String tunnel = args.getFlag("tunnel", "reverse").toLowerCase();
 
         if (mode == null) {
-            System.out.println("""
-                --type={tcp|udp|tcp+udp}          protocol type (default: tcp)
-                --mode={server|client}            node role
-                --tunnel={reverse|normal}         tunnel direction (default: reverse)
-                --key=encryption_key              optional shared encryption key
-
-                Reverse tunnel (server exposes port, client provides local service):
-                  Server:
-                    --comm=<bind_ip>:<bind_port>      tunnel control channel
-                    --forward=<bind_ip>:<bind_port>   port exposed to incoming connections
-                  Client:
-                    --host=<host_ip>:<host_port>      tunnel server address
-                    --local=<target_ip>:<target_port> local service to reach
-
-                Normal tunnel (client exposes local port, server reaches target service):
-                  Server:
-                    --comm=<bind_ip>:<bind_port>      tunnel control channel
-                    --local=<target_ip>:<target_port> target service to connect to
-                  Client:
-                    --host=<host_ip>:<host_port>      tunnel server address
-                    --forward=<bind_ip>:<bind_port>   local port to listen on and forward
-                """);
+            System.out.println("""                
+                    --type={tcp|udp|tcp+udp}          protocol type (default: tcp)
+                    --mode={server|client}            node role
+                    --tunnel={reverse|normal}         tunnel direction (default: reverse)
+                    --key=encryption_key              optional shared encryption key
+    
+                    Reverse tunnel (server exposes port, client provides local service):
+                      Server:
+                        --comm=<bind_ip>:<bind_port>      tunnel control channel
+                        --forward=<bind_ip>:<bind_port>   port exposed to incoming connections
+                      Client:
+                        --host=<host_ip>:<host_port>      tunnel server address
+                        --local=<target_ip>:<target_port> local service to reach
+    
+                    Normal tunnel (client exposes local port, server reaches target service):
+                      Server:
+                        --comm=<bind_ip>:<bind_port>      tunnel control channel
+                        --local=<target_ip>:<target_port> target service to connect to
+                      Client:
+                        --host=<host_ip>:<host_port>      tunnel server address
+                        --forward=<bind_ip>:<bind_port>   local port to listen on and forward
+                        
+                    Setup
+                      --setup
+                    """);
             return;
         }
 
@@ -77,7 +80,6 @@ public class Tunnel {
         EventTarget target = new EventTarget();
         if (args.hasFlag("tui")) {
             TUI.init(target, mode);
-            System.out.println("TUI Ready");
         } else {
             // Default subscriber: structured stdout logging
             target.subscribe(event -> {
