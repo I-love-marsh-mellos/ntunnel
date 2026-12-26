@@ -1,5 +1,6 @@
 package com.ilmm.tunnel;
 
+import com.ilmm.tunnel.tui.SetupHelper;
 import com.ilmm.tunnel.tui.TUI;
 
 import java.io.BufferedReader;
@@ -32,6 +33,11 @@ public class Tunnel {
 
     public static void main(String[] a) throws Exception {
         ArgParser args = new ArgParser(a);
+
+        if (args.hasFlag("setup")) {
+            SetupHelper.init();
+            return;
+        }
 
         String mode = args.getFlag("mode");
         String type = args.getFlag("type", "tcp");

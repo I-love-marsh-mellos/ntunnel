@@ -49,8 +49,11 @@ public class TUI {
         new TUIEventTargetAdapter(target, telemetry);
 
         MouseInputController inputController = new MouseInputController();
+        TextGraphics tg = screen.newTextGraphics();
+        TerminalSize size = screen.getTerminalSize();
+        DrawingUtil.drawRect(tg, 0, 0, size.getColumns(), size.getRows());
 
-        render(screen, telemetry, inputController);
+        render(screen, tg, telemetry, inputController);
 
         Thread main = new Thread(() -> {
             try (screen) {
@@ -93,6 +96,8 @@ public class TUI {
                             } else if (ch == 'i') {
                                 changed = true;
                                 infoScreen = !infoScreen;
+                                screen.clear();
+                                DrawingUtil.drawRect(tg, 0, 0, size.getColumns(), size.getRows());
                             }
                         } else if (key.getKeyType() == KeyType.ArrowDown) {
                             scrollOffset++;
@@ -106,6 +111,8 @@ public class TUI {
                     TerminalSize newSize = screen.doResizeIfNecessary();
                     if (newSize != null) {
                         telemetry.resizeBandwidthHistory(newSize.getColumns());
+                        screen.clear();
+                        DrawingUtil.drawRect(tg, 0, 0, newSize.getColumns(), newSize.getRows());
                         changed = true;
                     }
 
@@ -116,7 +123,7 @@ public class TUI {
                     }
 
                     if (changed) {
-                        render(screen, telemetry, inputController);
+                        render(screen, tg, telemetry, inputController);
                     }
 
                     Thread.sleep(20);
@@ -144,9 +151,7 @@ public class TUI {
         return values[(current.ordinal() - 1 + values.length) % values.length];
     }
 
-    private static void render(Screen screen, TunnelTelemetry telemetry, MouseInputController inputController) throws IOException {
-        screen.clear();
-        TextGraphics tg = screen.newTextGraphics();
+    private static void render(Screen screen, TextGraphics tg, TunnelTelemetry telemetry, MouseInputController inputController) throws IOException {
         TerminalSize size = screen.getTerminalSize();
         int width = size.getColumns();
         int height = size.getRows();
@@ -164,17 +169,6 @@ public class TUI {
         int listStartRow = 7;
         int bottomBorderRow = height - 1;
         int visibleRows = Math.max(1, bottomBorderRow - listStartRow);
-
-        // Outer frame
-        tg.drawLine(1, topBorderRow, width - 2, topBorderRow, Symbols.SINGLE_LINE_HORIZONTAL);
-        tg.drawLine(1, bottomBorderRow, width - 2, bottomBorderRow, Symbols.SINGLE_LINE_HORIZONTAL);
-        tg.drawLine(0, 1, 0, height - 2, Symbols.SINGLE_LINE_VERTICAL);
-        tg.drawLine(width - 1, 1, width - 1, height - 2, Symbols.SINGLE_LINE_VERTICAL);
-
-        tg.setCharacter(0, topBorderRow, Symbols.SINGLE_LINE_TOP_LEFT_CORNER);
-        tg.setCharacter(width - 1, topBorderRow, Symbols.SINGLE_LINE_TOP_RIGHT_CORNER);
-        tg.setCharacter(0, bottomBorderRow, Symbols.SINGLE_LINE_BOTTOM_LEFT_CORNER);
-        tg.setCharacter(width - 1, bottomBorderRow, Symbols.SINGLE_LINE_BOTTOM_RIGHT_CORNER);
 
         if (!infoScreen) {
             // horizontal divider between throughput and connections
@@ -388,6 +382,7 @@ public class TUI {
                 } else if (button.equals(buttons[4])) {
                     if (infoScreen) tg.setForegroundColor(TextColor.ANSI.CYAN);
                     infoScreen = !infoScreen;
+                    DrawingUtil.drawRect(tg, 0, 0, size.getColumns(), size.getRows());
                 }
             }
 
