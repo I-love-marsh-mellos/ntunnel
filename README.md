@@ -6,6 +6,8 @@ NTunnel is an easy to use network tunnel that can forward **TCP** and **UDP** tr
   - *Example:* Connect to a remote database or internal service over `localhost` without exposing it publicly.
 - **Reverse:** Expose a local service on a remote server port.
   - *Example:* Share a local web server, game server, or service running behind **NAT** or a firewall by binding a port on a reachable remote server.
+ 
+### Java 21 is required to run this program.
 
 ### Grab the latest release here
 https://github.com/I-love-marsh-mellos/ntunnel/releases/tag/stable
