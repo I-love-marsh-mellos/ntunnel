@@ -20,7 +20,7 @@ The tunnel server runs on the same machine as the web server (127.0.0.1:3000) an
 
 On the remote machine:
 ```
-java -jar ntunnel-1.0-SNAPSHOT-full.jar \
+java -jar ntunnel-v1.0-full.jar \
   --mode=server \
   --tunnel=normal \
   --type=tcp+udp \
@@ -31,7 +31,7 @@ java -jar ntunnel-1.0-SNAPSHOT-full.jar \
 
 On your local PC
 ```
-java -jar ntunnel-1.0-SNAPSHOT-full.jar \
+java -jar ntunnel-v1.0-full.jar \
   --mode=client \
   --tunnel=normal \
   --type=tcp+udp \
@@ -45,7 +45,7 @@ Your local service runs on 127.0.0.1:8080 behind NAT. The server (on a public ho
 
 On the public server:
 ```
-java -jar ntunnel-1.0-SNAPSHOT-full.jar \
+java -jar ntunnel-v1.0-full.jar \
   --mode=server \
   --tunnel=reverse \
   --type=tcp \
@@ -56,7 +56,7 @@ java -jar ntunnel-1.0-SNAPSHOT-full.jar \
 
 On your local machine behind NAT:
 ```
-java -jar ntunnel-1.0-SNAPSHOT-full.jar \
+java -jar ntunnel-v1.0-full.jar \
   --mode=client \
   --tunnel=reverse \
   --type=tcp \
@@ -77,3 +77,11 @@ java -jar ntunnel-1.0-SNAPSHOT-full.jar \
 | --host    | Client target (`ip:port`) for the server's `--comm` endpoint                                                                 |
 | --forward | In `reverse`: server port exposed to external clients. In normal: local port the client listens on                           |
 | --local   | In `reverse`: local service (`ip:port`) the client forwards to. In normal: target service (`ip:port`) the server connects to |
+
+## Building from source
+```
+git clone https://github.com/I-love-marsh-mellos/ntunnel.git
+cd ntunnel
+
+./gradlew fatJar
+```
