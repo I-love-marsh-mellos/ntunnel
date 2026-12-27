@@ -33,7 +33,6 @@ public class ColorUtil {
             return rgb;
         }
         if (color instanceof TextColor.ANSI ansi) {
-            System.out.println(ansi.getGreen());
             return new TextColor.RGB(clampByte(ansi.getRed()), clampByte(ansi.getGreen()), clampByte(ansi.getBlue()));
         }
         return new TextColor.RGB(210, 210, 210);

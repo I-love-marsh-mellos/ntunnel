@@ -1,5 +1,6 @@
 package com.ilmm.tunnel.tui;
 
+import com.googlecode.lanterna.TerminalPosition;
 import com.googlecode.lanterna.TextColor;
 import com.googlecode.lanterna.graphics.TextGraphics;
 
@@ -8,8 +9,8 @@ public class Scrollbar {
             ' ', '▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'
     };
 
-    public static void drawScrollbar(TextGraphics tg, int col, int startRow, int height, int totalItems, int offset, TextColor thumbColor, TextColor trackColor) {
-        if (height < 0) return;
+    public static TerminalPosition[] drawScrollbar(TextGraphics tg, int col, int startRow, int height, int totalItems, int offset, TextColor thumbColor, TextColor trackColor) {
+        if (height < 0) return null;
 
         int totalRows = height + 1;
 
@@ -19,7 +20,7 @@ public class Scrollbar {
             for (int i = 0; i < totalRows; i++) {
                 tg.setCharacter(col, startRow + i, ' ');
             }
-            return;
+            return null;
         }
 
         tg.setForegroundColor(thumbColor);
@@ -30,7 +31,7 @@ public class Scrollbar {
             if (totalRows == 2) {
                 tg.setCharacter(col, startRow + 1, '↓');
             }
-            return;
+            return new TerminalPosition[] {new TerminalPosition(col, startRow), new TerminalPosition(col, startRow + 1)};
         }
 
         tg.setCharacter(col, startRow, '↑');
@@ -79,10 +80,12 @@ public class Scrollbar {
 
         tg.setBackgroundColor(trackColor);
         tg.setForegroundColor(thumbColor);
+
+        return new TerminalPosition[] {new TerminalPosition(col, startRow), new TerminalPosition(col, startRow + height)};
     }
 
-    public static void drawScrollbarSimple(TextGraphics tg, int col, int startRow, int height, int totalItems, int offset, TextColor thumbColor, TextColor trackColor) {
-        if (height < 0) return;
+    public static TerminalPosition[] drawScrollbarSimple(TextGraphics tg, int col, int startRow, int height, int totalItems, int offset, TextColor thumbColor, TextColor trackColor) {
+        if (height < 0) return null;
 
         int totalRows = height + 1;
 
@@ -92,7 +95,7 @@ public class Scrollbar {
             for (int i = 0; i < totalRows; i++) {
                 tg.setCharacter(col, startRow + i, ' ');
             }
-            return;
+            return null;
         }
 
         tg.setForegroundColor(thumbColor);
@@ -103,7 +106,7 @@ public class Scrollbar {
             if (totalRows == 2) {
                 tg.setCharacter(col, startRow + 1, '↓');
             }
-            return;
+            return new TerminalPosition[] {new TerminalPosition(col, startRow), new TerminalPosition(col, startRow + 1)};
         }
 
         tg.setCharacter(col, startRow, '↑');
@@ -121,5 +124,7 @@ public class Scrollbar {
 
         tg.setBackgroundColor(trackColor);
         tg.setForegroundColor(thumbColor);
+
+        return new TerminalPosition[] {new TerminalPosition(col, startRow), new TerminalPosition(col, startRow + height)};
     }
 }

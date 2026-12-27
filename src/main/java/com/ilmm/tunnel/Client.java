@@ -88,12 +88,11 @@ public class Client {
 
         transport.onReceivePacket((type, id, data) -> {
             if (type == AUTH_OK) {
-                System.out.println("Auth OK");
                 return;
             }
 
             if (type == AUTH_FAIL) {
-                System.out.println("Tunnel Server refused connection: auth fail");
+                target.emit(new TunnelEvent.AuthFailed("Server refused auth"));
                 return;
             }
 

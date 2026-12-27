@@ -51,6 +51,8 @@ public class TUIEventTargetAdapter {
             }
             if (event instanceof TunnelEvent.TunnelDisconnected e) {
                 telemetry.status = Status.DISCONNECTED;
+                telemetry.localInfo = null;
+                telemetry.peerInfo = null;
             }
             if (event instanceof TunnelEvent.AuthFailed e) {
                 telemetry.status.label = e.reason();
@@ -61,7 +63,7 @@ public class TUIEventTargetAdapter {
                 telemetry.peerInfo = e.peer();
             }
             if (event instanceof TunnelEvent.Error e) {
-                telemetry.status = Status.DISCONNECTED;
+
             }
         });
     }

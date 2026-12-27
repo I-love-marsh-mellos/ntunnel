@@ -307,11 +307,24 @@ public class TUI {
                 }
             }
 
+            TerminalPosition[] scrollbarButtons;
+
             // scrollbar inside the connections panel
             if (TerminalCapabilities.isNotRawLinuxTTY()) {
-                Scrollbar.drawScrollbar(tg, width - 2, listStartRow - 1, visibleRows, filtered.size(), scrollOffset, TextColor.ANSI.WHITE, TextColor.ANSI.BLACK);
+                scrollbarButtons = Scrollbar.drawScrollbar(tg, width - 2, listStartRow - 1, visibleRows, filtered.size(), scrollOffset, TextColor.ANSI.WHITE, TextColor.ANSI.BLACK);
             } else {
-                Scrollbar.drawScrollbarSimple(tg, width - 2, listStartRow - 1, visibleRows, filtered.size(), scrollOffset, TextColor.ANSI.WHITE, TextColor.ANSI.BLACK);
+                scrollbarButtons = Scrollbar.drawScrollbarSimple(tg, width - 2, listStartRow - 1, visibleRows, filtered.size(), scrollOffset, TextColor.ANSI.WHITE, TextColor.ANSI.BLACK);
+            }
+
+            if (scrollbarButtons != null) {
+                TerminalPosition up = scrollbarButtons[0];
+                if (inputController.wasPressed(up.getColumn(), up.getRow(), 1, 1)) {
+                    scrollOffset = Math.max(scrollOffset - 1, 0);
+                }
+                TerminalPosition down = scrollbarButtons[1];
+                if (inputController.wasPressed(down.getColumn(), down.getRow(), 1, 1)) {
+                    scrollOffset = Math.min(scrollOffset + 1, maxScroll);
+                }
             }
         } else {
             int startX = width / 2;
