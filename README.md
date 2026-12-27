@@ -3,9 +3,16 @@
 NTunnel is an easy to use network tunnel that can forward **TCP** and **UDP** traffic in two directions:
 
 - **Forward (traditional):** Expose a remote service on a local port.
-    - *Example:* Connect to a remote database or internal service over `localhost` without exposing it publicly.
+  - *Example:* Connect to a remote database or internal service over `localhost` without exposing it publicly.
 - **Reverse:** Expose a local service on a remote server port.
-    - *Example:* Share a local web server, game server, or service running behind **NAT** or a firewall by binding a port on a reachable remote server.
+  - *Example:* Share a local web server, game server, or service running behind **NAT** or a firewall by binding a port on a reachable remote server.
+
+### Grab the latest release here
+https://github.com/I-love-marsh-mellos/ntunnel/releases/tag/stable
+or download with terminal
+```
+curl https://github.com/I-love-marsh-mellos/ntunnel/releases/download/stable/ntunnel-v1.0-full.jar -o ntunnel-v1.0-full.jar
+```
 
 ## See it in action
 ![Image of NTunnel forwarding a minecraft server](image/img.png)
