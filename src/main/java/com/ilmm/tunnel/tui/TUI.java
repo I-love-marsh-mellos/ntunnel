@@ -384,6 +384,8 @@ public class TUI {
                 } else if (button.equals(buttons[4])) {
                     if (infoScreen) tg.setForegroundColor(TextColor.ANSI.CYAN);
                     infoScreen = !infoScreen;
+                    screen.clear();
+                    tg.setForegroundColor(TextColor.ANSI.DEFAULT);
                     DrawingUtil.drawRect(tg, 0, 0, size.getColumns(), size.getRows());
                 }
             }
@@ -473,7 +475,7 @@ public class TUI {
             if (v > maxVal) maxVal = v;
         }
 
-        tg.putString(x, y + 1, rateLabel);
+        tg.putString(x, y + 1, rateLabel + "      ");
         tg.setForegroundColor(color);
 
         int totalSamples = graphWidth * 2;
