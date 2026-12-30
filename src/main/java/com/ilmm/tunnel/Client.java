@@ -353,4 +353,10 @@ public class Client {
     public long getLastRttMs() {
         return lastRttMs;
     }
+
+    public void close() {
+        shutdown.shutdown();
+        metrics.stop();
+        transport.close();
+    }
 }

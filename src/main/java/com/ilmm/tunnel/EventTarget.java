@@ -11,7 +11,7 @@ public class EventTarget {
         listeners.add(listener);
     }
 
-    void unsubscribe(Consumer<TunnelEvent> listener) {
+    public void unsubscribe(Consumer<TunnelEvent> listener) {
         listeners.remove(listener);
     }
 
@@ -31,7 +31,7 @@ public class EventTarget {
         emit(new TunnelEvent.ExtraLogMessage(msg));
     }
 
-    void error(String ctx, String msg) {
+    public void error(String ctx, String msg) {
         emit(new TunnelEvent.Error(ctx, msg));
     }
 }

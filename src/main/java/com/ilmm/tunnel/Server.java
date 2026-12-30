@@ -296,4 +296,10 @@ public class Server {
     public long getLastRttMs() {
         return lastRttMs;
     }
+
+    public void close() {
+        shutdown.shutdown();
+        metrics.stop();
+        transport.close();
+    }
 }

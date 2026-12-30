@@ -56,8 +56,12 @@ public class SetupHelper {
             }
         }));
 
+        MouseInputController inputController = new MouseInputController();
+
         try {
             while (true) {
+                inputController.beginFrame();
+
                 List<Field> fields = buildFields();
                 focus = clamp(focus, Math.max(0, fields.size() - 1));
 
@@ -66,7 +70,6 @@ public class SetupHelper {
 
                 generated = createCommand();
 
-                render(screen, size, fields);
 
                 KeyStroke key = screen.pollInput();
                 if (key == null) {
@@ -78,6 +81,8 @@ public class SetupHelper {
                     }
                     continue;
                 }
+
+                inputController.input(key);
 
                 if (isCtrlC(key)) {
                     break;
@@ -117,6 +122,8 @@ public class SetupHelper {
                         ensureFocusedVisible();
                     }
                 }
+
+                render(screen, size, fields, inputController);
             }
         } finally {
             screen.stopScreen();
@@ -176,7 +183,7 @@ public class SetupHelper {
         return fields;
     }
 
-    private void render(Screen screen, TerminalSize size, List<Field> fields) throws IOException {
+    private void render(Screen screen, TerminalSize size, List<Field> fields, MouseInputController inputController) throws IOException {
         int width = size.getColumns();
         int height = size.getRows();
 
@@ -202,10 +209,25 @@ public class SetupHelper {
         scrollOffset = clamp(scrollOffset, maxScroll);
 
         if (totalLines > visibleLines) {
+            TerminalPosition[] scrollbarButtons;
+
             if (TerminalCapabilities.isNotRawLinuxTTY()) {
-                Scrollbar.drawScrollbar(tg, width - 2, listStartRow, visibleLines - 1, totalLines, scrollOffset, TextColor.ANSI.DEFAULT, TextColor.ANSI.BLACK);
+                scrollbarButtons = Scrollbar.drawScrollbar(tg, width - 2, listStartRow, visibleLines - 1,
+                        totalLines, scrollOffset, TextColor.ANSI.DEFAULT, TextColor.ANSI.BLACK);
             } else {
-                Scrollbar.drawScrollbarSimple(tg, width - 2, listStartRow, visibleLines - 1, totalLines, scrollOffset, TextColor.ANSI.DEFAULT, TextColor.ANSI.BLACK);
+                scrollbarButtons = Scrollbar.drawScrollbarSimple(tg, width - 2, listStartRow, visibleLines - 1,
+                        totalLines, scrollOffset, TextColor.ANSI.DEFAULT, TextColor.ANSI.BLACK);
+            }
+
+            if (scrollbarButtons != null) {
+                TerminalPosition up = scrollbarButtons[0];
+                if (inputController.wasPressed(up.getColumn(), up.getRow(), 1, 1)) {
+                    scrollOffset = Math.max(scrollOffset - 1, 0);
+                }
+                TerminalPosition down = scrollbarButtons[1];
+                if (inputController.wasPressed(down.getColumn(), down.getRow(), 1, 1)) {
+                    scrollOffset = Math.min(scrollOffset + 1, maxScroll);
+                }
             }
         }
 

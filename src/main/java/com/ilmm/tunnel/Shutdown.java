@@ -37,23 +37,11 @@ class Shutdown {
         });
     }
 
-    boolean isShutdown() {
+    public boolean isShutdown() {
         return done;
     }
 
-    boolean isRunning() {
+    public boolean isRunning() {
         return !done;
-    }
-
-    void setState(String k, boolean v) {
-        if (v) {
-            states.add(k);
-        } else {
-            states.remove(k);
-        }
-    }
-
-    boolean getState(String k) {
-        return states.contains(k);
     }
 }

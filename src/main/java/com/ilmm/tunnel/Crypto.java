@@ -26,7 +26,7 @@ public class Crypto {
         key = new SecretKeySpec(Arrays.copyOf(keyStr.getBytes(), 16), "AES");
     }
 
-    byte[] encrypt(byte[] data) throws CryptoException {
+    public byte[] encrypt(byte[] data) throws CryptoException {
         try {
             byte[] nonce = new byte[NONCE_LEN];
             random.nextBytes(nonce);
@@ -43,7 +43,7 @@ public class Crypto {
         }
     }
 
-    byte[] decrypt(byte[] data) throws CryptoException {
+    public byte[] decrypt(byte[] data) throws CryptoException {
         try {
             Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
             c.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_LEN * 8, Arrays.copyOfRange(data, 0, NONCE_LEN)));
@@ -54,7 +54,7 @@ public class Crypto {
         }
     }
 
-    byte[] makeAuthToken() throws Exception {
+    public byte[] makeAuthToken() throws Exception {
         byte[] gcmNonce = new byte[NONCE_LEN];
         byte[] authNonce = new byte[AUTH_NONCE_LEN];
         random.nextBytes(gcmNonce);
@@ -71,7 +71,7 @@ public class Crypto {
         return token;
     }
 
-    byte[] verifyAuthToken(byte[] token) throws Exception {
+    public byte[] verifyAuthToken(byte[] token) throws Exception {
         byte[] gcmNonce = Arrays.copyOfRange(token, 0, NONCE_LEN);
         byte[] ct = Arrays.copyOfRange(token, NONCE_LEN, token.length);
         Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
